@@ -112,15 +112,17 @@ def test_chain_source_reads_maps_once_per_block() -> None:
 
 def test_chain_source_neurons_from_the_metagraph() -> None:
     neuron = SimpleNamespace(
-        uid=3, hotkey="hk", coldkey="ck", emission=SimpleNamespace(rao=1234), validator_permit=False, block_at_registration=9
+        uid=3, hotkey="hk", coldkey="ck", emission=SimpleNamespace(rao=1234), validator_permit=False,
+        block_at_registration=9, incentive=0.25, last_update=80,
     )
-    graph = SimpleNamespace(neurons=[neuron], moving_price=0.5, price=0.4, tempo=360)
+    graph = SimpleNamespace(neurons=[neuron], moving_price=0.5, price=0.4, tempo=360, owner_hotkey="hk")
     view = ChainSource(FakeClient(maps={}, graph=graph))
     state = view.neurons(7, 100)
     assert state is not None
     assert state.price_tao == 0.5 and state.immunity_period == 77
     holder = state.holder(3)
     assert holder is not None and holder.emission_rao == 1234.0
+    assert (holder.incentive, holder.last_update, holder.is_owner) == (0.25, 80, True)
 
 
 def test_chain_source_finds_blocks_by_time() -> None:

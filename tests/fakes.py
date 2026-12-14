@@ -51,7 +51,16 @@ def subnet(netuid: int, tao: int, burn: int = 10**9, full: bool = True) -> Subne
     )
 
 
-def neuron(uid: int, hotkey: str, emission: float, registered: int = 0, permit: bool = False) -> NeuronState:
+def neuron(
+    uid: int,
+    hotkey: str,
+    emission: float,
+    registered: int = 0,
+    permit: bool = False,
+    owner: bool = False,
+    incentive: float = 0.0,
+    last_update: int = 0,
+) -> NeuronState:
     return NeuronState(
         uid=uid,
         hotkey=hotkey,
@@ -59,6 +68,9 @@ def neuron(uid: int, hotkey: str, emission: float, registered: int = 0, permit: 
         emission_rao=emission,
         validator_permit=permit,
         block_at_registration=registered,
+        incentive=incentive,
+        last_update=last_update,
+        is_owner=owner,
     )
 
 

@@ -217,3 +217,15 @@ def test_round_layout_drops_instances_that_fail_the_bound() -> None:
     rich = registry(e_round_tao=1e6)
     view = prune_world(None)
     assert round_layout(build_families(rich, frozenset({HOST})), view, 1_000) == []
+
+
+def test_prune_order_skips_the_owner_and_breaks_ties_by_incentive() -> None:
+    from forecast.targets.prune import prune_order
+
+    state = neurons(1, 1_000, [
+        neuron(0, "owner", 0.0, owner=True),
+        neuron(1, "a", 1.0, incentive=0.2),
+        neuron(2, "b", 1.0, incentive=0.1),
+        neuron(3, "young", 0.0, registered=950),
+    ])
+    assert [n.uid for n in prune_order(state, 1_000)] == [2, 1]

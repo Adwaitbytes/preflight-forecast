@@ -49,6 +49,9 @@ class NeuronState:
     emission_rao: float  # alpha emitted to the UID at its last epoch, in rao
     validator_permit: bool
     block_at_registration: int
+    incentive: float = 0.0  # share of the miner pool, for models
+    last_update: int = 0  # block of the UID's last weight set or serve, for staleness
+    is_owner: bool = False  # the subnet owner's UID, which the chain never prunes
 
 
 @dataclass(frozen=True)
@@ -279,6 +282,9 @@ class ChainSource:
                 emission_rao=float(_rao(n.emission)),
                 validator_permit=bool(n.validator_permit),
                 block_at_registration=int(n.block_at_registration),
+                incentive=float(n.incentive),
+                last_update=int(n.last_update),
+                is_owner=str(n.hotkey) == str(graph.owner_hotkey),
             )
             for n in graph.neurons
         )

@@ -1,8 +1,9 @@
 """prune: will the hotkey holding a UID lose it within the horizon?
 
 Instances, fixed at O_r: on the full subnets with the most pool TAO, the `per_subnet`
-non-immune UIDs with the lowest emission, the ones a new registration replaces first.
-Their rank among those is the instance's bucket.
+UIDs a new registration replaces first, in the chain's pruning order
+(`get_neuron_to_prune`): neither immune nor the owner's, lowest emission first, incentive
+then uid breaking ties. Their position in that order is the instance's bucket.
 
     event = the hotkey that held `uid` at the cutoff no longer holds it at T,
             or re-registered into it after the cutoff
@@ -17,12 +18,24 @@ from __future__ import annotations
 
 from ..codec import Slot
 from ..registry import FamilySpec, Registry
-from ..source import SourceView, SubnetState, universe
+from ..source import NeuronState, SourceView, SubnetNeurons, SubnetState, universe
 from .base import Instance, ProbabilityFamily, Truth, burn_tao, climatological_rate
 
 
 def _full(state: SubnetState) -> bool:
     return state.full
+
+
+def prune_order(state: SubnetNeurons, block: int) -> list[NeuronState]:
+    """The UIDs a registration at `block` would replace, first one first."""
+    return sorted(
+        (
+            n
+            for n in state.neurons
+            if not n.is_owner and block - n.block_at_registration >= state.immunity_period
+        ),
+        key=lambda n: (n.emission_rao, n.incentive, n.uid),
+    )
 
 
 class Prune(ProbabilityFamily):
@@ -36,15 +49,7 @@ class Prune(ProbabilityFamily):
             state = view.neurons(netuid, open_block)
             if state is None:
                 continue
-            candidates = sorted(
-                (
-                    n
-                    for n in state.neurons
-                    if open_block - n.block_at_registration >= state.immunity_period
-                ),
-                key=lambda n: (n.emission_rao, n.uid),
-            )
-            for rank, neuron in enumerate(candidates[: self.spec.per_subnet]):
+            for rank, neuron in enumerate(prune_order(state, open_block)[: self.spec.per_subnet]):
                 out.append(
                     Instance(
                         family_id=self.id,
@@ -67,6 +72,11 @@ class Prune(ProbabilityFamily):
             return False
         return holder.hotkey == instance.hotkey and holder.block_at_registration <= since
 
+    def outcome(self, view: SourceView, instance: Instance, origin: int) -> bool | None:
+        """Whether an instance drawn at `origin` was pruned by origin + horizon."""
+        held = self._holds(view, instance, origin + self.horizon_blocks, origin)
+        return None if held is None else not held
+
     def resolve(self, view: SourceView, instance: Instance, cutoff: int, resolve: int) -> Truth | None:
         held_at_cutoff = self._holds(view, instance, cutoff, cutoff)
         if not held_at_cutoff:
@@ -80,9 +90,9 @@ class Prune(ProbabilityFamily):
         if origin not in self._history:
             outcomes: list[tuple[int, int, bool]] = []
             for instance in self.instances(view, origin):
-                held = self._holds(view, instance, origin + self.horizon_blocks, origin)
-                if held is not None and instance.bucket is not None:
-                    outcomes.append((instance.netuid, instance.bucket, not held))
+                pruned = self.outcome(view, instance, origin)
+                if pruned is not None and instance.bucket is not None:
+                    outcomes.append((instance.netuid, instance.bucket, pruned))
             self._history[origin] = outcomes
         return self._history[origin]
 
