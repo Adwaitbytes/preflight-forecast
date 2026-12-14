@@ -1,9 +1,15 @@
-"""Commit-reveal for forecasts. Pure: nothing here reads or writes the chain.
+"""Sealing forecasts. Pure: nothing here reads or writes the chain or the network.
 
-Before cutoff a miner publishes only a digest; after cutoff it reveals the salt and the
-payload, and anyone can check the two match. The digest binds the hotkey and round as well
-as the payload, so a commitment copied from another miner, or replayed from an earlier
-round, never verifies.
+Two schemes live here. The subnet uses the second (MECHANISM.md section 3):
+
+- Hash commit-reveal: before cutoff a miner publishes only a digest; after cutoff it
+  reveals the salt and the payload. The digest binds the hotkey and round as well as the
+  payload, so a commitment copied from another miner, or replayed from an earlier round,
+  never verifies. It needs the miner to reveal, so a miner can withhold.
+- drand timelock: the payload is encrypted to a future drand round and committed on chain
+  as a `TimelockEncrypted` field. Nobody reveals anything; anyone opens it once the round
+  is published. This module holds the round arithmetic, the on-chain field shape and the
+  envelope rebuild; `forecast.drand` does the cryptography.
 """
 
 from __future__ import annotations
@@ -16,7 +22,7 @@ import math
 import secrets
 import struct
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from pydantic import BaseModel, ValidationError
 
@@ -184,3 +190,93 @@ def verify_reveal(commitment: Commitment, reveal: Reveal) -> ForecastPayload:
     if not hmac.compare_digest(digest, commitment.digest):
         raise CommitmentMismatch(f"reveal does not match commitment {commitment.digest[:12]}...")
     return reveal.payload
+
+
+# --- drand timelock -------------------------------------------------------------------
+
+# drand quicknet, the beacon bittensor.timelock and the chain both use: round 1 was
+# published at genesis and a new round follows every period. Copied so that round
+# arithmetic does not import bittensor; a test pins them to the SDK's values.
+QUICKNET_GENESIS = 1_692_803_367
+QUICKNET_PERIOD = 3
+# MECHANISM.md S3: the chain's own cap is unverified (thought to be 1,024), so stay under it.
+MAX_TIMELOCK_BYTES = 960
+
+
+class TimelockNotReady(SealingError):
+    """The drand round that opens this payload has not been published yet."""
+
+
+class TimelockFailed(SealingError):
+    """The ciphertext does not open: corrupt bytes, or a beacon signature that cannot be had."""
+
+
+def drand_round_at(timestamp: float) -> int:
+    """The first drand round published at or after `timestamp` (unix seconds)."""
+    elapsed = timestamp - QUICKNET_GENESIS
+    if elapsed <= 0:
+        return 1
+    return -(-int(elapsed * 1000) // (QUICKNET_PERIOD * 1000)) + 1
+
+
+def drand_current_round(now: float) -> int:
+    """The latest drand round published at `now` (unix seconds)."""
+    return max(1, int((now - QUICKNET_GENESIS) // QUICKNET_PERIOD) + 1)
+
+
+def drand_reveal_time(reveal_round: int) -> float:
+    """When `reveal_round` is published, in unix seconds."""
+    return float(QUICKNET_GENESIS + (reveal_round - 1) * QUICKNET_PERIOD)
+
+
+def scale_compact(n: int) -> bytes:
+    """SCALE compact encoding of a non-negative length."""
+    if n < 0:
+        raise SealingError(f"cannot encode a negative length {n}")
+    if n < 1 << 6:
+        return bytes([n << 2])
+    if n < 1 << 14:
+        return ((n << 2) | 1).to_bytes(2, "little")
+    if n < 1 << 30:
+        return ((n << 2) | 2).to_bytes(4, "little")
+    body = n.to_bytes((n.bit_length() + 7) // 8, "little")
+    return bytes([((len(body) - 4) << 2) | 3]) + body
+
+
+def timelock_envelope(encrypted: bytes, reveal_round: int) -> bytes:
+    """The portable ciphertext `bittensor.timelock.decrypt` takes, rebuilt from the two
+    on-chain fields: SCALE_compact(len) + encrypted + u64_le(reveal_round). The validator
+    decrypts this itself, so it never depends on the chain's own reveal."""
+    if not 0 < reveal_round < 2**64:
+        raise SealingError(f"reveal round {reveal_round} does not fit in u64")
+    return scale_compact(len(encrypted)) + encrypted + struct.pack("<Q", reveal_round)
+
+
+def commitment_info(encrypted: bytes, reveal_round: int) -> dict[str, Any]:
+    """The `info` argument of `Commitments.set_commitment` for one sealed payload."""
+    if not encrypted:
+        raise SealingError("nothing to commit")
+    if len(encrypted) > MAX_TIMELOCK_BYTES:
+        raise PayloadTooLarge(
+            f"sealed payload is {len(encrypted)} bytes, the limit is {MAX_TIMELOCK_BYTES}"
+        )
+    return {
+        "fields": [
+            {"TimelockEncrypted": {"encrypted": "0x" + encrypted.hex(), "reveal_round": reveal_round}}
+        ]
+    }
+
+
+class Timelock(Protocol):
+    """drand timelock encryption. `forecast.drand.DrandTimelock` is the real one; tests and
+    the simulator pass a fake whose clock they control."""
+
+    def current_round(self) -> int: ...
+
+    def seal(self, plaintext: bytes, reveal_round: int) -> bytes:
+        """The inner ciphertext for a `TimelockEncrypted.encrypted` field."""
+        ...
+
+    def open(self, encrypted: bytes, reveal_round: int) -> bytes:
+        """The plaintext, or TimelockNotReady before the round, TimelockFailed if corrupt."""
+        ...
