@@ -277,3 +277,62 @@ def rank_weights(skills: Mapping[str, float | None]) -> dict[str, float]:
             raw[hotkey] = sum(shares) / len(shares)
         i = j + 1
     return _normalise(raw)
+
+
+# --- The mechanism's skill, gate and weights (MECHANISM.md section 4) ------------------
+
+
+def empirical_quantile(data: Sequence[float], level: float) -> float:
+    """Type-7 (linear interpolation) empirical quantile, in pure Python so every validator
+    gets the same double (section 4.2). Sorts its own copy."""
+    if not data:
+        raise ScoringError("no data to take a quantile of")
+    if not 0.0 <= level <= 1.0:
+        raise ScoringError(f"level {level} is outside [0, 1]")
+    ordered = sorted(data)
+    h = (len(ordered) - 1) * level
+    low = math.floor(h)
+    high = min(low + 1, len(ordered) - 1)
+    return ordered[low] + (h - low) * (ordered[high] - ordered[low])
+
+
+def ratio_skill(miner_loss: float, baseline_loss: float, *, eps: float) -> float:
+    """SS = clip(1 - sum L_i / max(sum L_b, eps), -1, 1), from loss sums (section 4.3).
+
+    Summing before dividing keeps one near-perfect baseline instance from blowing the
+    score up, and for a fixed baseline the score is a positive affine map of the miner's
+    loss, so honest reporting stays optimal."""
+    if not (math.isfinite(miner_loss) and math.isfinite(baseline_loss)):
+        raise ScoringError("loss sums must be finite")
+    if miner_loss < 0 or baseline_loss < 0:
+        raise ScoringError("loss sums must be non-negative")
+    if eps <= 0:
+        raise ScoringError("eps must be positive")
+    return min(max(1.0 - miner_loss / max(baseline_loss, eps), -1.0), 1.0)
+
+
+def standard_error(per_round: Sequence[float]) -> float:
+    """stdev_r(s_r) / sqrt(#rounds); infinite with fewer than two rounds, so a miner with a
+    single round can never clear the significance gate."""
+    n = len(per_round)
+    if n < 2:
+        return math.inf
+    mean = math.fsum(per_round) / n
+    variance = math.fsum((s - mean) ** 2 for s in per_round) / (n - 1)
+    return math.sqrt(variance) / math.sqrt(n)
+
+
+def softmax_eligible(skills: Mapping[int, float], *, beta: float) -> dict[int, float]:
+    """w_i = exp(BETA (S_i - max S)) / sum_j exp(BETA (S_j - max S)) over the eligible set
+    (section 4.8). Summed in uid order, so the doubles do not depend on dict order."""
+    if not (math.isfinite(beta) and beta > 0):
+        raise ScoringError("beta must be positive and finite")
+    if not skills:
+        return {}
+    if not all(math.isfinite(s) for s in skills.values()):
+        raise ScoringError("skills must be finite")
+    uids = sorted(skills)
+    peak = max(skills[u] for u in uids)
+    raw = [math.exp(beta * (skills[u] - peak)) for u in uids]
+    total = math.fsum(raw)
+    return {u: r / total for u, r in zip(uids, raw, strict=True)}
