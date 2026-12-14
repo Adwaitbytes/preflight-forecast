@@ -186,7 +186,7 @@ cd preflight-forecast
 uv sync
 ```
 
-**Checks.** 377 tests pass, and ruff and strict pyright are clean (15 December 2026).
+**Checks.** 378 tests pass, and ruff and strict pyright are clean (15 December 2026).
 
 ```sh
 uv run ruff check
@@ -259,14 +259,14 @@ src/forecast/
 neurons/          miner.py and validator.py entry points
 scripts/          simulate.py, localnet_e2e.py, recompute_round.py, board.py, manipulation_cost.py
 registry/         v1.json (production), testnet.json and localnet.json
-tests/            377 unit, property and simulation tests, plus 4 live chain tests
+tests/            378 unit, property and simulation tests, plus 4 live chain tests
 backtest/         data fetch, panels, models, REPORT.md and results/
 docs/             MECHANISM.md, TESTNET.md, PITCH.md, SUBMISSION.md, JUDGING.md
 ```
 
 ## Status and what is next
 
-Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 377 tests pass, and ruff and strict pyright are clean.
+Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 378 tests pass, and ruff and strict pyright are clean.
 
 Not done yet, stated plainly:
 
