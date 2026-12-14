@@ -11,7 +11,13 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.3", "hypothesis>=6.120", "ruff>=0.9", "pyright>=1.1.400"]
+dev = [
+    "pytest>=8.3",
+    "hypothesis>=6.120",
+    "ruff>=0.9",
+    "pyright>=1.1.400",
+    "pyarrow>=26.0.1",
+]
 
 [build-system]
 requires = ["hatchling>=1.27"]
@@ -31,7 +37,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 ignore = ["E501"]
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "neurons", "scripts"]
 exclude = ["**/.venv", "backtest"]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
