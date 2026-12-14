@@ -58,10 +58,9 @@ def test_full_cycle_pays_the_informed_miner_and_sets_versioned_weights() -> None
     assert v.check_registry(net.host.head_block) is None
     players = miners(net)
     play(net, v, range(1, 17), players)
-    report = v.step()
-    assert report.table is not None
-    rows = {m.uid: m for m in report.table.miners}
-    assert rows[2].eligible and rows[2].weight == 1.0, format_table(report.table)
+    table = v.score(net.host.finalized())
+    rows = {m.uid: m for m in table.miners}
+    assert rows[2].eligible and rows[2].weight == 1.0, format_table(table)
     assert not rows[3].eligible and rows[3].skill == pytest.approx(0.0, abs=0.05)
     assert net.host.weights, "weights were set through the host"
     block, weights, version = net.host.weights[-1]
@@ -106,7 +105,8 @@ def test_a_restarted_validator_resumes_and_a_fresh_one_agrees() -> None:
     play(net, v, range(1, 17), miners(net))
     resumed = validator(net, store)
     assert resumed.rounds_to_file(net.host.finalized()) == []
-    first = v.step().table
+    v.step()
+    first = v.score(net.host.finalized())
     fresh = Validator(
         ValidatorConfig(netuid=NETUID, loaded=net.loaded, dry_run=True),
         host=net.host, source=net.source, timelock=net.beacon, store=Store(":memory:"),

@@ -52,8 +52,10 @@ class Informed:
         if truth is None:
             return reference
         if family.kind is SlotKind.PROB:
-            seen = 0.6 if truth else 0.04
-            return Prob(p=min(max(seen + self.rng.gauss(0, 0.05), 0.01), 0.99))
+            # Sharper than any base rate on the quiet UIDs, unsure about the ones that go.
+            if truth:
+                return Prob(p=min(max(0.6 + self.rng.gauss(0, 0.05), 0.01), 0.99))
+            return Prob(p=min(max(0.004 + self.rng.gauss(0, 0.001), 0.001), 0.99))
         how = family.spec.transform
         sigma = self.noise * _spread(reference, how)
         centre = transform(float(truth), how) + self.rng.gauss(0, sigma)

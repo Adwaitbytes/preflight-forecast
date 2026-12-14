@@ -291,8 +291,9 @@ class Validator:
             report.filed.append(round_id)
         report.opened = self.open_ready()
         report.resolved = self.resolve_ready()
-        report.table = self.score(finalized)
+        # Scoring reads the whole window, so it runs only when weights are due.
         if self.weights_due(finalized):
+            report.table = self.score(finalized)
             report.weights_set = self.submit(finalized, report.table)
         return report
 

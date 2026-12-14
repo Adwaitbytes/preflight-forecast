@@ -104,7 +104,13 @@ def test_parquet_source_reads_snapshots(tmp_path: Path) -> None:
 
 
 def test_end_to_end_simulation_shows_the_defences() -> None:
-    result = run(registry_path=ROOT / "registry" / "testnet.json", data_dir=None, synthetic=True, synthetic_days=11.0)
+    result = run(
+        registry_path=ROOT / "registry" / "testnet.json",
+        data_dir=None,
+        synthetic=True,
+        synthetic_days=13.0,
+        warmup_days=4.0,
+    )
     by_name = {a.name: a for a in result.actors}
     rows = {m.uid: m for m in result.table.miners}
 
@@ -114,10 +120,51 @@ def test_end_to_end_simulation_shows_the_defences() -> None:
     outcomes: dict[str, Counter[str]] = {a.name: result.outcomes.get(a.hotkey, Counter()) for a in result.actors}
     assert set(outcomes["replayer"]) == {Rejection.S6_DUPLICATE.value}
     assert set(outcomes["late"]) == {Rejection.S4_EARLY_REVEAL.value}
-    assert outcomes["informed"][Opening.OK.value] == result.rounds[1]
-    assert row("informed").eligible and row("informed").weight > 0.9
+    assert outcomes["model"][Opening.OK.value] == result.rounds[1]
     for name in ("persistence", "lazy", "lag-copier", "replayer", "late", "sybil-1", "sybil-2", "sybil-3"):
         assert row(name).weight == 0.0, name
+    assert row("persistence").skill == pytest.approx(0.0, abs=0.05)
+    assert row("replayer").coverage == 0.0 and row("late").coverage == 0.0
+    # either the model earned it or, with no edge on this world, the owner burns it
+    assert result.table.burned or row("model").eligible
     assert len({row(f"sybil-{i}").component for i in (1, 2, 3)}) == 1  # one coldkey, one component
     assert result.registry_check is None
     assert result.replay_sha256 == result.table.sha256
+
+
+def test_panel_source_reads_the_backtest_panels(tmp_path: Path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from forecast.sim.worlds import PanelSource
+
+    blocks = [1_800, 3_600]
+    pq.write_table(
+        pa.table({
+            "block": blocks * 2, "netuid": [5, 5, 6, 6], "burn": [1, 2, 3, 4], "tao_in": [9, 9, 8, 8],
+            "tempo": [360] * 4, "immunity_period": [20] * 4, "num_uids": [2] * 4, "max_uids": [2] * 4,
+            "moving_price": [0.5] * 4,
+        }),
+        tmp_path / "subnet_panel.parquet",
+    )
+    pq.write_table(
+        pa.table({
+            "block": [1_800, 1_800, 3_600, 3_600, 3_600], "netuid": pa.array([5, 5, 5, 5, 6], pa.int16()),
+            "uid": pa.array([1, 0, 0, 1, 0], pa.int16()), "hotkey": pa.array([11, 10, 10, 12, 13], pa.int32()),
+            "inc_share": pa.array([0.1, 0.2, 0.2, 0.0, 0.5], pa.float32()), "emission": pa.array([1.0] * 5, pa.float32()),
+            "dividends": pa.array([0.0] * 5, pa.float32()), "block_at_registration": [5, 4, 4, 3_000, 7],
+            "validator_permit": [False] * 5, "total_stake": pa.array([0.0] * 5, pa.float32()),
+            "last_update": [1, 2, 3, 4, 5], "is_owner": [False, True, True, False, False],
+        }),
+        tmp_path / "uid_panel.parquet",
+    )
+    view = PanelSource(tmp_path, clock=CLOCK)
+    assert view.range() == (1_800, 3_600) and view.netuids == frozenset({5, 6})
+    assert view.burn(6, 3_700) == 4 and view.burn(5, 100) is None
+    state = view.neurons(5, 3_600)
+    assert state is not None and [n.uid for n in state.neurons] == [0, 1]
+    assert state.neurons[1].hotkey == "hk12" and state.neurons[1].block_at_registration == 3_000
+    assert state.neurons[0].is_owner and state.price_tao == 0.5
+    early = view.neurons(5, 1_900)
+    assert early is not None and [n.hotkey for n in early.neurons] == ["hk10", "hk11"]
+    assert view.neurons(6, 1_800) is None  # no rows for subnet 6 at that block

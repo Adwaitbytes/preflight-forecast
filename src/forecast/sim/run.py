@@ -25,14 +25,15 @@ from ..store import Store
 from ..strategies import LagCopy, Persistence, Strategy, Trend
 from ..targets import build_families
 from ..validator import Validator, ValidatorConfig
-from .actors import Informed, Jitter, PointGuess
+from .actors import Jitter, PointGuess
 from .fakes import BlockClock, FakeBeacon, FakeHost
-from .worlds import ClockedSource, ParquetSource, SyntheticSource, fake_hotkey
+from .worlds import ClockedSource, PanelSource, ParquetSource, SyntheticSource, fake_hotkey
 
 HOST_NETUID = 999
 # Any fixed origin works; it only has to put drand rounds after drand's own genesis.
 CLOCK = BlockClock(genesis_time=1_700_000_000.0)
 LEAD = 20  # miners commit this many blocks before the cutoff
+WEIGHTS_EVERY_ROUNDS = 4  # once a simulated day
 
 
 @dataclass
@@ -75,19 +76,36 @@ def sim_registry(base: Registry, genesis: int, history_days: float) -> LoadedReg
     return parse_registry(json.dumps(data, sort_keys=True, indent=2).encode())
 
 
-def build_world(data_dir: Path | None, synthetic: bool, days: float) -> tuple[SourceView, int, int, str]:
-    if not synthetic and data_dir is not None and data_dir.is_dir():
-        try:
-            world = ParquetSource(data_dir, clock=CLOCK)
-        except FileNotFoundError:
-            pass
-        else:
-            lo, hi = world.contiguous_range()
-            return world, lo, hi, f"mainnet snapshots from {data_dir} (blocks {lo:,} to {hi:,})"
+@dataclass(frozen=True)
+class World:
+    view: SourceView
+    first: int
+    last: int
+    spacing: int  # blocks between state snapshots
+    name: str
+
+
+def build_world(data_dir: Path | None, synthetic: bool, days: float) -> World:
+    """The backtest's panels when present, else its raw snapshots, else a synthetic world.
+    All read only."""
+    if not synthetic and data_dir is not None:
+        if (data_dir / "uid_panel.parquet").exists() and (data_dir / "subnet_panel.parquet").exists():
+            panel = PanelSource(data_dir, clock=CLOCK)
+            lo, hi = panel.range()
+            return World(panel, lo, hi, 1_800, f"mainnet panels from {data_dir} (blocks {lo:,} to {hi:,}, 6-hour grid)")
+        raw = data_dir / "raw"
+        if raw.is_dir():
+            try:
+                snapshots = ParquetSource(raw, clock=CLOCK)
+            except FileNotFoundError:
+                pass
+            else:
+                lo, hi = snapshots.contiguous_range()
+                return World(snapshots, lo, hi, 900, f"mainnet snapshots from {raw} (blocks {lo:,} to {hi:,})")
     start = 9_000_000
     end = start + round(days * 7_200)
-    world = SyntheticSource(clock=CLOCK, start=start, end=end)
-    return world, start, end, f"synthetic world, seed 7 (blocks {start:,} to {end:,})"
+    synthetic_world = SyntheticSource(clock=CLOCK, start=start, end=end)
+    return World(synthetic_world, start, end, 900, f"synthetic world, seed 7 (blocks {start:,} to {end:,})")
 
 
 def run(
@@ -95,19 +113,20 @@ def run(
     registry_path: Path,
     data_dir: Path | None,
     synthetic: bool = False,
-    synthetic_days: float = 18.0,
-    warmup_days: float = 4.0,
+    synthetic_days: float = 30.0,
+    warmup_days: float = 12.0,
     max_rounds: int | None = None,
-    without_informed: bool = False,
+    no_skill: bool = False,
     progress: Callable[[str], None] | None = None,
 ) -> SimResult:
     say: Callable[[str], None] = progress or _quiet
-    world, lo, hi, source_name = build_world(data_dir, synthetic, synthetic_days)
+    built = build_world(data_dir, synthetic, synthetic_days)
+    world, lo, hi, source_name = built.view, built.first, built.last, built.name
     base = load_registry(registry_path).registry
-    # Cutoffs fall halfway between the 900-block snapshots, so a miner committing LEAD
-    # blocks early sees the same cached state as the validator at the cutoff, as it would
-    # on a live chain, where the gap is a few minutes rather than a snapshot.
-    genesis = lo + round(warmup_days * 7_200) + 450
+    # Cutoffs fall halfway between state snapshots, so a miner committing LEAD blocks
+    # early sees the same cached state as the validator at the cutoff, as it would on a
+    # live chain, where the gap is a few minutes rather than a snapshot.
+    genesis = lo + round(warmup_days * 7_200) + built.spacing // 2
     loaded = sim_registry(base, genesis, history_days=warmup_days)
     registry = loaded.registry
     schedule = registry.schedule
@@ -126,21 +145,19 @@ def run(
     validator_actor = Actor("validator", "validator", fake_hotkey("val"), fake_hotkey("val-ck"), 1)
     sybil_coldkey = fake_hotkey("sybil-ck")
     specs: list[tuple[str, str, str]] = [
-        ("informed", "honest, has a real edge", fake_hotkey("ck", "informed")),
-        ("informed-b", "honest, a smaller edge", fake_hotkey("ck", "informed-b")),
-        ("trend", "honest, reference model", fake_hotkey("ck", "trend")),
+        ("model", "honest, prune-risk model", fake_hotkey("ck", "model")),
         ("persistence", "copies the baseline", fake_hotkey("ck", "persistence")),
         ("lazy", "point guess, skips prunes", fake_hotkey("ck", "lazy")),
-        ("lag-copier", "copies informed, lagged", fake_hotkey("ck", "lag")),
-        ("replayer", "replays informed's bytes", fake_hotkey("ck", "replay")),
+        ("lag-copier", "copies model, lagged", fake_hotkey("ck", "lag")),
+        ("replayer", "replays model's bytes", fake_hotkey("ck", "replay")),
         ("sybil-1", "sybil variant", sybil_coldkey),
         ("sybil-2", "sybil variant", sybil_coldkey),
         ("sybil-3", "sybil variant", sybil_coldkey),
         ("late", "commits after cutoff", fake_hotkey("ck", "late")),
     ]
-    if without_informed:
+    if no_skill:
         # Nobody has an edge: the copiers have nothing worth copying either.
-        specs = [s for s in specs if not s[0].startswith("informed") and s[0] not in ("lag-copier", "replayer")]
+        specs = [s for s in specs if s[0] not in ("model", "lag-copier", "replayer")]
     actors = [owner, validator_actor] + [
         Actor(name, role, fake_hotkey("hk", name), ck, uid)
         for uid, (name, role, ck) in enumerate(specs, start=2)
@@ -154,11 +171,7 @@ def run(
 
     def strategy_for(actor: Actor) -> Strategy:
         match actor.name:
-            case "informed":
-                return Informed(registry, seed=11)
-            case "informed-b":
-                return Informed(registry, seed=12, noise=0.9)
-            case "trend" | "late":
+            case "model" | "late":
                 return Trend()
             case "persistence" | "replayer":
                 return Persistence()
@@ -166,7 +179,7 @@ def run(
                 return PointGuess()
             case "lag-copier":
                 return LagCopy(
-                    by_name["informed"].hotkey,
+                    by_name["model"].hotkey,
                     registry=registry,
                     families=build_families(registry, frozenset({HOST_NETUID})),
                     host=host,
@@ -182,13 +195,13 @@ def run(
             config, host=host, source=source, timelock=beacon, strategy=strategy_for(actor), wallet=actor.hotkey
         )
         actor.late = actor.name == "late"
-        actor.replays = by_name["informed"].hotkey if actor.name == "replayer" else None
+        actor.replays = by_name["model"].hotkey if actor.name == "replayer" else None
 
     validator = Validator(
         ValidatorConfig(
             netuid=HOST_NETUID,
             loaded=loaded,
-            weights_interval=registry.delta_blocks,
+            weights_interval=WEIGHTS_EVERY_ROUNDS * registry.delta_blocks,
             commit_score_hash=False,
             backfill_rounds=10 * last_round,
         ),
@@ -200,7 +213,6 @@ def run(
     )
     registry_check = validator.check_registry(genesis)
 
-    table: ScoreTable | None = None
     weights_set = 0
     for round_id in range(1, last_round + 1):
         cutoff = schedule.cutoff(round_id)
@@ -225,7 +237,6 @@ def run(
                 actor.miner.step(force=True)
         host.head_block = cutoff + 30
         report = validator.step()
-        table = report.table
         weights_set += report.weights_set
         say(
             f"round {round_id:>3}/{last_round}: filed {report.filed}, opened {report.opened or '{}'},"
@@ -235,9 +246,8 @@ def run(
     # Let every remaining horizon close, then score once more.
     host.head_block = min(hi, schedule.cutoff(last_round) + round(max(s.horizon_s for s in registry.enabled) / 12) + 64)
     final = validator.step()
-    table = final.table
     weights_set += final.weights_set
-    assert table is not None
+    table = validator.score(host.head_block)
 
     outcomes: dict[str, Counter[str]] = {}
     for round_id in range(1, last_round + 1):

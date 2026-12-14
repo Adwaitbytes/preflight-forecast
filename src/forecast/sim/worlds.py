@@ -61,6 +61,7 @@ _SUBNET_COLUMNS = [
 ]
 _NEURON_COLUMNS = [
     "netuid", "uid", "hotkey", "coldkey", "emission", "validator_permit", "block_at_registration",
+    "incentive", "last_update",
 ]
 
 
@@ -103,6 +104,7 @@ class ParquetSource:
             raise FileNotFoundError(f"no paired snapshots in {raw_dir}")
         self.blocks = sorted(blocks)
         self._cache: dict[int, _Snapshot] = {}
+        self.owners = _owners(raw_dir.parent / "owners.parquet", pq)
         if netuids is None:
             last = self._snapshot(self.blocks[-1])
             ranked = sorted(last.subnets.values(), key=lambda s: (-s.tao_in_rao, s.netuid))
@@ -165,6 +167,9 @@ class ParquetSource:
                         emission_rao=float(cols["emission"][i] or 0.0),
                         validator_permit=bool(cols["validator_permit"][i]),
                         block_at_registration=int(cols["block_at_registration"][i] or 0),
+                        incentive=float(cols["incentive"][i] or 0.0),
+                        last_update=int(cols["last_update"][i] or 0),
+                        is_owner=self.owners.get(int(netuid)) == str(cols["hotkey"][i]),
                     )
                 )
             out: dict[int, SubnetNeurons] = {}
@@ -207,6 +212,148 @@ class ParquetSource:
         if snap is None or netuid not in self.netuids:
             return None
         return self._neurons(snap).get(netuid)
+
+
+def _owners(path: Path, pq: Any) -> dict[int, str]:
+    """netuid -> owner hotkey, from the backtest's owners.parquet when it exists."""
+    if not path.exists():
+        return {}
+    cols = pq.read_table(path, columns=["netuid", "owner_hotkey"]).to_pydict()
+    return {int(n): str(h) for n, h in zip(cols["netuid"], cols["owner_hotkey"], strict=True)}
+
+
+# --- backtest panels ------------------------------------------------------------------------
+
+_PANEL_COLUMNS = [
+    "block", "netuid", "uid", "hotkey", "inc_share", "emission", "validator_permit",
+    "block_at_registration", "last_update", "is_owner",
+]
+
+
+class PanelSource:
+    """Mainnet state from the backtest's cleaned panels, `subnet_panel.parquet` and
+    `uid_panel.parquet`: an unbroken 6-hour grid, which is what the backtest modelled.
+    Read only. Hotkeys are interned integers in the panel, so they read as `hk<id>`.
+
+    The UID panel is loaded once for the candidate subnets, kept as Arrow columns, and
+    turned into Python objects only for the (block, subnet) pairs actually read.
+    """
+
+    def __init__(
+        self,
+        data_dir: Path,
+        *,
+        clock: BlockClock,
+        candidates: int = 40,
+        max_gap: int = 1_800,
+    ) -> None:
+        import pyarrow as pa
+        import pyarrow.compute as compute
+        import pyarrow.parquet as pq
+
+        # pyarrow generates its compute functions at import time, so no stub knows them.
+        pc: Any = compute
+
+        self.clock = clock
+        self.max_gap = max_gap
+        cols = pq.read_table(data_dir / "subnet_panel.parquet", columns=[*_SUBNET_COLUMNS, "block"]).to_pydict()
+        self._subnets: dict[int, dict[int, SubnetState]] = {}
+        self._prices: dict[tuple[int, int], float] = {}
+        for i, block in enumerate(cols["block"]):
+            netuid = int(cols["netuid"][i])
+            self._subnets.setdefault(int(block), {})[netuid] = SubnetState(
+                netuid=netuid,
+                burn_rao=int(cols["burn"][i]),
+                tao_in_rao=int(cols["tao_in"][i]),
+                tempo=int(cols["tempo"][i]),
+                immunity_period=int(cols["immunity_period"][i]),
+                num_uids=int(cols["num_uids"][i]),
+                max_uids=int(cols["max_uids"][i]),
+            )
+            self._prices[(int(block), netuid)] = float(cols["moving_price"][i] or 0.0)
+        self.blocks = sorted(self._subnets)
+        last = self._subnets[self.blocks[-1]]
+        ranked = sorted(last.values(), key=lambda s: (-s.tao_in_rao, s.netuid))
+        self.netuids = frozenset(s.netuid for s in ranked[:candidates] if s.netuid != 0)
+        table: Any = pq.read_table(
+            data_dir / "uid_panel.parquet",
+            columns=_PANEL_COLUMNS,
+            filters=[("netuid", "in", sorted(self.netuids))],
+        )
+        table = table.sort_by([("block", "ascending"), ("netuid", "ascending"), ("uid", "ascending")])
+        key = pc.add(pc.multiply(table["block"], 1 << 16), pc.cast(table["netuid"], pa.int64()))
+        counts = pc.value_counts(key).to_pylist()
+        self._table = table
+        self._slices: dict[tuple[int, int], tuple[int, int]] = {}
+        offset = 0
+        for entry in counts:
+            value, count = int(entry["values"]), int(entry["counts"])
+            self._slices[(value >> 16, value & 0xFFFF)] = (offset, count)
+            offset += count
+        self._neurons: dict[tuple[int, int], SubnetNeurons] = {}
+
+    def range(self) -> tuple[int, int]:
+        return self.blocks[0], self.blocks[-1]
+
+    def _at(self, block: int) -> int | None:
+        i = bisect.bisect_right(self.blocks, block) - 1
+        if i < 0 or block - self.blocks[i] > self.max_gap:
+            return None
+        return self.blocks[i]
+
+    def head(self) -> int:
+        return self.blocks[-1]
+
+    def timestamp(self, block: int) -> float:
+        return self.clock.time_of(block)
+
+    def block_at_or_after(self, timestamp: float) -> int:
+        return self.clock.block_at_or_after(timestamp)
+
+    def subnets(self, block: int) -> Mapping[int, SubnetState] | None:
+        snap = self._at(block)
+        return None if snap is None else self._subnets[snap]
+
+    def burn(self, netuid: int, block: int) -> int | None:
+        state = self.subnets(block)
+        if state is None or netuid not in state:
+            return None
+        return state[netuid].burn_rao
+
+    def neurons(self, netuid: int, block: int) -> SubnetNeurons | None:
+        snap = self._at(block)
+        if snap is None:
+            return None
+        key = (snap, netuid)
+        if key not in self._neurons:
+            where = self._slices.get(key)
+            state = self._subnets[snap].get(netuid)
+            if where is None or state is None:
+                return None
+            cols = self._table.slice(where[0], where[1]).to_pydict()
+            rows = tuple(
+                NeuronState(
+                    uid=int(cols["uid"][i]),
+                    hotkey=f"hk{cols['hotkey'][i]}",
+                    coldkey="",
+                    emission_rao=float(cols["emission"][i] or 0.0),
+                    validator_permit=bool(cols["validator_permit"][i]),
+                    block_at_registration=int(cols["block_at_registration"][i]),
+                    incentive=float(cols["inc_share"][i] or 0.0),
+                    last_update=int(cols["last_update"][i]),
+                    is_owner=bool(cols["is_owner"][i]),
+                )
+                for i in range(where[1])
+            )
+            self._neurons[key] = SubnetNeurons(
+                netuid=netuid,
+                block=snap,
+                tempo=state.tempo,
+                immunity_period=state.immunity_period,
+                price_tao=self._prices.get(key, 0.0),
+                neurons=rows,
+            )
+        return self._neurons[key]
 
 
 # --- synthetic world ------------------------------------------------------------------------
@@ -353,6 +500,8 @@ class SyntheticSource:
                     emission_rao=0.0 if n.permit else math.exp(n.level),
                     validator_permit=n.permit,
                     block_at_registration=n.registered,
+                    incentive=0.0 if n.permit else math.exp(n.level) / 1e10,
+                    last_update=block,
                 )
                 for uid, n in enumerate(s.neurons)
             ),
