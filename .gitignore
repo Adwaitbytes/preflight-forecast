@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.env*
+!.env.example
+dist/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.DS_Store
+wallets/

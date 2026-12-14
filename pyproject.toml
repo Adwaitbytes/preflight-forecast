@@ -1,0 +1,46 @@
+[project]
+name = "preflight-forecast"
+version = "0.1.0"
+description = "A Bittensor subnet where miners forecast on-chain quantities and validators score them against the chain"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.13"
+dependencies = [
+  "bittensor>=11.3,<12",
+  "pydantic>=2.11,<3",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "hypothesis>=6.120", "ruff>=0.9", "pyright>=1.1.400"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/forecast"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+# backtest/ is research code owned by the target search; it is linted on its own terms.
+extend-exclude = ["backtest"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.pyright]
+include = ["src", "tests"]
+exclude = ["**/.venv", "backtest"]
+pythonVersion = "3.13"
+typeCheckingMode = "strict"
+reportMissingTypeStubs = false
+reportUnknownMemberType = false
+reportUnknownVariableType = false
+reportUnknownArgumentType = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not chain'"
+markers = ["chain: reads the public archive node (run with -m chain)"]
