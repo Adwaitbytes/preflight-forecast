@@ -1,0 +1,122 @@
+<template>
+  <style>
+    @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: "Geist Mono"; src: url("assets/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: "Instrument Serif"; src: url("assets/fonts/InstrumentSerif-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #040407; font-family: "Geist", sans-serif; color: #fff; }
+    #root p { margin: 0; }
+    .w { display: inline-block; }
+    .mono { font-family: "Geist Mono", monospace; }
+    .serif { font-family: "Instrument Serif", serif; font-style: italic; font-weight: 400; letter-spacing: -0.01em; color: #9db0ff; }
+    .mute { color: rgba(255,255,255,.62); }
+
+    #mk-who { position: absolute; left: 144px; top: 250px; font-weight: 300; font-size: 96px; line-height: 1; letter-spacing: -0.045em; white-space: nowrap; }
+    .mk-seg { position: absolute; left: 144px; top: 470px; white-space: nowrap; }
+    .mk-seg .k { display: block; font-family: "Geist Mono", monospace; font-size: 32px; line-height: 40px; letter-spacing: 0.04em; color: #a9b8ff; margin-bottom: 22px; }
+    .mk-seg .q { display: block; font-weight: 300; font-size: 104px; line-height: 1.05; letter-spacing: -0.045em; }
+    .mk-seg .q .serif { font-size: 116px; }
+
+    #mk-site { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+    #mk-site-cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+    #mk-site-img { position: absolute; left: 0; top: -60px; width: 1920px; height: 1200px; }
+    #mk-bot { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+    #mk-bot-img { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+    #mk-band { position: absolute; left: 0; right: 0; top: 936px; height: 144px; background: #040407; box-shadow: 0 -1px 0 rgba(255,255,255,.08); }
+    #mk-band p { position: absolute; left: 144px; top: 44px; font-family: "Geist Mono", monospace; font-size: 34px; line-height: 56px; white-space: nowrap; }
+    #mk-band .c { display: inline-block; color: #fff; }
+    #mk-band .d { display: inline-block; color: rgba(255,255,255,.4); margin: 0 18px; }
+
+    #mk-num { position: absolute; left: 136px; top: 260px; font-weight: 300; font-size: 260px; line-height: 1; letter-spacing: -0.055em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    #mk-num .mute { font-size: 120px; letter-spacing: -0.04em; }
+    #mk-num-sub { position: absolute; left: 150px; top: 560px; font-size: 44px; line-height: 58px; letter-spacing: -0.02em; white-space: nowrap; }
+    #mk-num-src { position: absolute; left: 150px; top: 700px; font-size: 30px; line-height: 40px; white-space: nowrap; color: rgba(255,255,255,.5); }
+
+    #mk-paper { position: absolute; inset: 0; background: #efeae2; color: #17191e; }
+    #mk-paper .serif { color: #2f4fe0; }
+    #mk-paper .mute { color: #4a4f5a; }
+    #mk-pro { position: absolute; left: 144px; top: 130px; font-weight: 300; font-size: 120px; line-height: 1; letter-spacing: -0.045em; white-space: nowrap; }
+    #mk-pro .serif { font-size: 132px; }
+    #mk-tiers { position: absolute; left: 150px; top: 276px; font-family: "Geist Mono", monospace; font-size: 30px; line-height: 40px; white-space: nowrap; color: #4a4f5a; }
+    #mk-alert { position: absolute; left: 144px; top: 400px; width: 1180px; padding: 30px 36px; border-radius: 18px; background: #f6f2ec; box-shadow: 0 0 0 1px #ddd5c8, 0 30px 60px -30px rgba(23,25,30,.25); }
+    #mk-alert .h { font-family: "Geist Mono", monospace; font-size: 28px; line-height: 36px; letter-spacing: 0.04em; color: #2f4fe0; }
+    #mk-alert .b { margin-top: 12px; font-size: 48px; line-height: 58px; letter-spacing: -0.02em; white-space: nowrap; }
+    #mk-split { position: absolute; left: 144px; top: 700px; width: 1632px; height: 96px; display: flex; border-radius: 14px; overflow: hidden; }
+    #mk-split .a { width: 50%; background: #2f4fe0; color: #fff; display: flex; align-items: center; padding-left: 32px; font-size: 38px; letter-spacing: -0.02em; transform-origin: 0 50%; }
+    #mk-split .o { width: 50%; background: #ddd5c8; color: #17191e; display: flex; align-items: center; padding-left: 32px; font-size: 38px; letter-spacing: -0.02em; }
+    #mk-split-lab { position: absolute; left: 144px; top: 826px; font-size: 44px; line-height: 54px; letter-spacing: -0.02em; white-space: nowrap; }
+    #mk-src { position: absolute; right: 144px; top: 1000px; font-size: 28px; line-height: 36px; color: #4a4f5a; white-space: nowrap; }
+  </style>
+  <div id="root" data-composition-id="market" data-width="1920" data-height="1080" data-duration="29.0">
+    <p id="mk-who" class="clip" data-start="0" data-duration="7.3" data-track-index="1">Who <span class="serif" style="font-size:108px">pays?</span></p>
+    <p id="mk-seg1" class="clip mk-seg" data-start="1.4" data-duration="2.6" data-track-index="2"><span class="k">MINERS</span><span class="q">Will my seat <span class="serif">last?</span></span></p>
+    <p id="mk-seg2" class="clip mk-seg" data-start="3.9" data-duration="1.85" data-track-index="2"><span class="k">STAKERS</span><span class="q">Which subnets <span class="serif">churn?</span></span></p>
+    <p id="mk-seg3" class="clip mk-seg" data-start="5.65" data-duration="1.75" data-track-index="2"><span class="k">FUNDS AND INCUBATORS</span><span class="q">Diligence on <span class="serif">128+</span> subnets</span></p>
+
+    <div id="mk-site" class="clip" data-start="7.3" data-duration="6.8" data-track-index="3">
+      <div id="mk-site-cam"><img id="mk-site-img" src="assets/screens/landing.jpg" alt="" /></div>
+    </div>
+    <div id="mk-bot" class="clip" data-start="13.9" data-duration="2.1" data-track-index="4">
+      <img id="mk-bot-img" src="assets/screens/bot.png" alt="" />
+    </div>
+    <div id="mk-band" class="clip" data-start="7.3" data-duration="8.7" data-track-index="5">
+      <p><span class="c">site</span><span class="d">·</span><span class="c">/v1 API</span><span class="d">·</span><span class="c">MCP server</span><span class="d">·</span><span class="c">Telegram bot</span></p>
+    </div>
+
+    <p id="mk-num" class="clip" data-start="15.8" data-duration="4.4" data-track-index="6"><span class="mute">about </span>2,000</p>
+    <p id="mk-num-sub" class="clip" data-start="15.8" data-duration="4.4" data-track-index="7">calls to “should I mine this subnet?” <span class="mute">since 9 November 2026</span></p>
+    <p id="mk-num-src" class="clip mono" data-start="15.8" data-duration="4.4" data-track-index="8">one outside integration · Preflight API · MECHANISM.md §8.2</p>
+
+    <div id="mk-paper" class="clip" data-start="20.0" data-duration="9.0" data-track-index="9">
+      <p id="mk-pro">Pro · <span class="serif">$29</span> a month</p>
+      <p id="mk-tiers">Free: top 10 subnets, one round late · Fund / API: $299+ a month</p>
+      <div id="mk-alert"><p class="h">TELEGRAM · FIRST PAID ALERT (PLANNED)</p><p class="b">Your UID's 7-day prune risk crossed 40%</p></div>
+      <div id="mk-split"><div class="a">buys alpha and burns it</div><div class="o">runs the service</div></div>
+      <p id="mk-split-lab">Half of revenue, <span class="serif" style="font-size:52px">burned</span> on chain</p>
+      <p id="mk-src" class="mono">pricing is a hypothesis to test · docs/PITCH.md</p>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const blurIn = { opacity: 0, filter: "blur(8px)" };
+    const sharp = { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" };
+    const blurOut = { opacity: 0, filter: "blur(8px)", duration: 0.18, ease: "power3.in" };
+
+    // "Who pays for this?" then one buyer at a time, swapped on one stage
+    tl.fromTo("#mk-who", blurIn, sharp, 0.4);
+    tl.fromTo("#mk-seg1", blurIn, sharp, 1.55);
+    tl.to("#mk-seg1", blurOut, 3.78);
+    tl.fromTo("#mk-seg2", blurIn, sharp, 4.0);
+    tl.to("#mk-seg2", blurOut, 5.52);
+    tl.fromTo("#mk-seg3", blurIn, sharp, 5.7);
+    tl.to(["#mk-seg3", "#mk-who"], blurOut, 7.1);
+
+    // Whip into the real Preflight site, then push to its search box on "site"
+    tl.fromTo("#mk-site", { x: 1920, filter: "blur(14px)" }, { x: 0, filter: "blur(0px)", duration: 0.35, ease: "power3.out" }, 7.3);
+    tl.fromTo("#mk-site-cam", { scale: 1, x: 0, y: 0 }, { scale: 1.22, x: -0.22 * 960, y: -0.22 * 640, duration: 1.3, ease: "power2.inOut" }, 9.9);
+    tl.fromTo("#mk-band", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 8.9);
+    const chips = "#mk-band .c";
+    tl.set(chips, { opacity: 0.3 }, 0);
+    tl.to("#mk-band span:nth-child(1)", { opacity: 1, duration: 0.2 }, 10.6);
+    tl.to("#mk-band span:nth-child(3)", { opacity: 1, duration: 0.2 }, 11.7);
+    tl.to("#mk-band span:nth-child(5)", { opacity: 1, duration: 0.2 }, 12.6);
+    // "and a Telegram bot": whip to the real bot page
+    tl.fromTo("#mk-bot", { x: 1920, filter: "blur(14px)" }, { x: 0, filter: "blur(0px)", duration: 0.35, ease: "power3.out" }, 13.9);
+    tl.to("#mk-band span:nth-child(7)", { opacity: 1, duration: 0.2 }, 14.1);
+
+    // The demand that exists today
+    tl.fromTo("#mk-num-src", blurIn, sharp, 16.0);
+    tl.fromTo("#mk-num", blurIn, { ...sharp, duration: 0.3 }, 17.6);
+    tl.fromTo("#mk-num-sub", blurIn, sharp, 17.9);
+
+    // Colour flood to paper: the business
+    tl.fromTo("#mk-paper", { opacity: 0 }, { opacity: 1, duration: 0.42, ease: "power2.inOut" }, 20.0);
+    tl.fromTo("#mk-pro", blurIn, { ...sharp, duration: 0.25 }, 20.25);
+    tl.fromTo("#mk-tiers", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 21.9);
+    tl.fromTo("#mk-alert", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.7, ease: "expo.out" }, 23.0);
+    tl.fromTo("#mk-split", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 25.1);
+    tl.fromTo("#mk-split .a", { scaleX: 0 }, { scaleX: 1, duration: 0.7, ease: "expo.out" }, 25.2);
+    tl.fromTo("#mk-split-lab", blurIn, sharp, 26.6);
+    tl.fromTo("#mk-src", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 21.0);
+    window.__timelines["market"] = tl;
+  </script>
+</template>

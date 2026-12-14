@@ -1,0 +1,118 @@
+<template>
+  <style>
+    @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: "Geist Mono"; src: url("assets/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: "Instrument Serif"; src: url("assets/fonts/InstrumentSerif-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; font-family: "Geist", sans-serif; color: #dfe5ff; }
+    #root p { margin: 0; }
+    #sim-win { position: absolute; left: 96px; top: 60px; width: 1728px; height: 960px; border-radius: 20px; background: #111215;
+      box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 40px 100px -30px rgba(0,0,0,.6); overflow: hidden; }
+    #sim-bar { position: absolute; left: 0; top: 0; right: 0; height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 28px; border-bottom: 1px solid rgba(255,255,255,.06); }
+    #sim-bar i { width: 16px; height: 16px; border-radius: 50%; background: rgba(255,255,255,.14); }
+    #sim-bar span { margin-left: 18px; font-family: "Geist Mono", monospace; font-size: 28px; color: rgba(255,255,255,.5); }
+    #sim-view { position: absolute; left: 36px; right: 36px; top: 88px; bottom: 24px; overflow: hidden; }
+    #sim-scroll { position: absolute; left: 0; top: 0; width: 100%; }
+    .ln, #sim-cmd { font-family: "Geist Mono", monospace; font-size: 28px; line-height: 40px; white-space: pre; color: #c9cfdf; }
+    #sim-cmd { color: #fff; }
+    #sim-cmd .pr { color: #7c93ff; }
+    .ln.t { color: #fff; }
+    .ln.rej { color: #ffb48a; }
+    .ln .wt { position: relative; }
+    .ln.end2 { color: #fff; }
+    #sim-hl-model { position: absolute; left: -12px; width: calc(100% + 24px); height: 40px; border-radius: 8px; background: rgba(86,214,138,.14); }
+    #sim-hl-end { position: absolute; left: -12px; width: 1360px; height: 40px; border-radius: 8px; background: rgba(86,214,138,.14); }
+    #sim-caret { display: inline-block; width: 15px; height: 30px; background: #9db0ff; vertical-align: -6px; }
+  </style>
+  <div id="root" data-composition-id="sim" data-width="1920" data-height="1080" data-duration="22.8">
+    <div id="sim-win" class="clip" data-start="0" data-duration="22.8" data-track-index="0">
+      <div id="sim-bar"><i></i><i></i><i></i><span>preflight-forecast · 15 Dec 2026</span></div>
+      <div id="sim-view">
+        <div id="sim-scroll">
+          <div id="sim-hl-model"></div>
+          <div id="sim-hl-end"></div>
+          <p id="sim-cmd"><span class="pr">$</span> <span id="sim-typed"></span><span id="sim-caret"></span></p>
+        <p class="ln">source:   mainnet panels from backtest/data (blocks 9,425,700 to 9,722,700, 6-hour grid)</p>
+        <p class="ln">rounds:   1 to 112 (testnet schedule: DELTA 1,800 blocks, window 28 rounds = 7 days, BETA 15)</p>
+        <p class="ln">registry: hash matches the owner commitment</p>
+        <p class="ln b">&nbsp;</p>
+        <p class="ln saw">what the validator saw at each cutoff (rounds per outcome):</p>
+        <p class="ln saw"> model        honest, prune-risk model   ok x112</p>
+        <p class="ln saw"> persistence  copies the baseline        ok x112</p>
+        <p class="ln saw"> lazy         point guess, skips prunes  ok x112</p>
+        <p class="ln saw"> lag-copier   copies model, lagged       ok x112</p>
+        <p class="ln saw rej"> replayer     replays model&#x27;s bytes      S6 ciphertext copies an earlier commitment x112</p>
+        <p class="ln saw"> sybil-1      sybil variant              ok x112</p>
+        <p class="ln saw"> sybil-2      sybil variant              ok x112</p>
+        <p class="ln saw"> sybil-3      sybil variant              ok x112</p>
+        <p class="ln saw rej"> late         commits after cutoff       S4 opens before the embargo ends x111</p>
+        <p class="ln b">&nbsp;</p>
+        <p class="ln t">window ending round 117; baselines burn_avg_1d=B1, prune_1d=B1, prune_7d=B2</p>
+        <p class="ln t">uid  miner             skill      se   cov rnds pool  weight  status</p>
+        <p class="ln row" id="sim-r-model">  2  <span class="nm">model</span>           +<span class="wt">0.2218</span>  0.0485  1.00   27    -  1.0000  ELIGIBLE</p>
+        <p class="ln row" id="sim-r-persistence">  3  <span class="nm">persistence</span>     -<span class="wt">0.0678</span>  0.0042  1.00   27    -  0.0000  S -0.0678 &lt;= 0.0050</p>
+        <p class="ln row" id="sim-r-lag-copier">  5  <span class="nm">lag-copier</span>      -<span class="wt">0.1601</span>  0.0237  0.94   27    -  0.0000  S -0.1601 &lt;= 0.0237</p>
+        <p class="ln row" id="sim-r-sybil-2">  8  <span class="nm">sybil-2</span>         -<span class="wt">0.3020</span>  0.0223  1.00   27    7  0.0000  S -0.3020 &lt;= 0.0223</p>
+        <p class="ln row" id="sim-r-sybil-1">  7  <span class="nm">sybil-1</span>         -<span class="wt">0.3023</span>  0.0234  1.00   27    7  0.0000  S -0.3023 &lt;= 0.0234</p>
+        <p class="ln row" id="sim-r-sybil-3">  9  <span class="nm">sybil-3</span>         -<span class="wt">0.3046</span>  0.0233  1.00   27    7  0.0000  S -0.3046 &lt;= 0.0233</p>
+        <p class="ln row" id="sim-r-lazy">  4  <span class="nm">lazy</span>            -<span class="wt">0.9268</span>  0.0055  0.05   27    -  0.0000  coverage 0.05; S -0.9268 &lt;= 0.0055</p>
+        <p class="ln row" id="sim-r-replayer">  6  <span class="nm">replayer</span>        -<span class="wt">1.0000</span>  0.0000  0.00   27    -  0.0000  coverage 0.00; S -1.0000 &lt;= 0.0050</p>
+        <p class="ln row" id="sim-r-late"> 10  <span class="nm">late</span>            -<span class="wt">1.0000</span>  0.0000  0.00   27    -  0.0000  coverage 0.00; S -1.0000 &lt;= 0.0050</p>
+        <p class="ln t">score table sha256 dd77cac85363c4e9f0375bfb839fc7902c1689508dab46fdaabd21e6dd077642</p>
+        <p class="ln b">&nbsp;</p>
+        <p class="ln end">weights set 29 times through the host (commit-reveal on)</p>
+        <p class="ln end2">a second validator replaying from an empty store got the same table, bit for bit</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const CMD = "uv run python scripts/simulate.py";
+    const typed = document.getElementById("sim-typed");
+    const caret = document.getElementById("sim-caret");
+    const lines = Array.from(document.querySelectorAll("#sim-scroll .ln"));
+    const LH = 40;
+    // line 0 is the command; output line i sits at (i + 1) * LH
+    const idx = (el) => lines.indexOf(el) + 1;
+    const modelRow = document.getElementById("sim-r-model");
+    const endRow = document.querySelector("#sim-scroll .ln.end2");
+    gsap.set("#sim-hl-model", { y: idx(modelRow) * LH });
+    gsap.set("#sim-hl-end", { y: idx(endRow) * LH });
+
+    const typer = { n: 0 };
+    tl.fromTo(typer, { n: 0 }, { n: CMD.length, duration: 1.1, ease: "none", onUpdate: () => { typed.textContent = CMD.slice(0, Math.round(typer.n)); } }, 1.2);
+    tl.fromTo(caret, { opacity: 1 }, { opacity: 0, duration: 0.01 }, 2.45);
+    tl.set(lines, { opacity: 0 }, 0);
+    tl.set(["#sim-hl-model", "#sim-hl-end"], { opacity: 0 }, 0);
+
+    // Real output, as it printed: the header, then what the validator saw at each cutoff
+    const head = lines.slice(0, 4), saw = lines.slice(4, 15), table = lines.slice(15, 27), tail = lines.slice(27);
+    tl.to(head, { opacity: 1, duration: 0.01, stagger: 0.14 }, 2.7);
+    tl.to(saw, { opacity: 1, duration: 0.01, stagger: 0.12 }, 3.6);
+
+    // Scroll to the score table, which prints row by row
+    tl.fromTo("#sim-scroll", { y: 0 }, { y: -15 * LH, duration: 0.7, ease: "power2.inOut" }, 6.3);
+    tl.to(table, { opacity: 1, duration: 0.01, stagger: 0.07 }, 6.8);
+
+    // "The honest model takes all the weight"
+    tl.to("#sim-hl-model", { opacity: 1, duration: 0.3 }, 8.5);
+    tl.to("#sim-r-model .wt", { color: "#56d68a", duration: 0.25 }, 8.6);
+    tl.to("#sim-r-model .nm", { color: "#56d68a", duration: 0.25 }, 8.6);
+
+    // Each attacker turns orange on the word that names it, and its weight reads zero
+    const zero = (name, t) => tl.to(["#sim-r-" + name + " .nm", "#sim-r-" + name + " .wt"], { color: "#ff8a4c", duration: 0.2 }, t);
+    zero("persistence", 9.75);
+    zero("lag-copier", 11.05);
+    zero("sybil-1", 11.95); zero("sybil-2", 12.0); zero("sybil-3", 12.05);
+    zero("lazy", 13.15);
+    zero("replayer", 14.2);
+    zero("late", 15.2);
+    tl.to(".ln.row .wt", { fontWeight: 600, duration: 0.2 }, 15.85);
+
+    // "A second validator, rebuilt from an empty store": the last lines and the bit-for-bit match
+        tl.to(tail, { opacity: 1, duration: 0.01, stagger: 0.6 }, 17.2);
+    tl.to("#sim-hl-end", { opacity: 1, duration: 0.35 }, 20.3);
+    tl.to(".ln.end2", { color: "#56d68a", duration: 0.3 }, 21.15);
+    window.__timelines["sim"] = tl;
+  </script>
+</template>

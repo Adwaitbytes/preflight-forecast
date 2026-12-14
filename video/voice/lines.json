@@ -1,0 +1,69 @@
+{
+  "style": "A warm, calm, confident narrator explaining something real to a smart friend. Plain and unhurried, no hype, no announcer voice. Short natural pause between sentences.",
+  "lines": [
+    {
+      "id": "l01",
+      "text": "On Bittensor, a miner can lose its seat without any warning. In one week of mainnet, five thousand six hundred and ninety-eight seats changed hands. Each one was a registration burn, lost."
+    },
+    {
+      "id": "l02",
+      "text": "Preflight Forecast is a subnet that sells one number: the probability that a UID gets pruned this week. Or tomorrow."
+    },
+    {
+      "id": "l03",
+      "text": "Here is a round. Miners seal their forecasts with drand timelock encryption, and commit them on chain. No axon, no servers."
+    },
+    {
+      "id": "l04",
+      "text": "At the cutoff, the validator snapshots every commitment. Nobody can read them yet, so nobody can copy them."
+    },
+    {
+      "id": "l05",
+      "text": "When drand publishes the round, the validator decrypts them locally. Once the horizon passes, the chain itself says who was pruned."
+    },
+    {
+      "id": "l06",
+      "text": "Forecasts are scored with Brier and pinball loss, against free public baselines. Only skill above the baseline earns weight."
+    },
+    {
+      "id": "l07",
+      "text": "But can anyone beat the baseline? We replayed forty-one days of mainnet, across a hundred and thirty-eight subnets."
+    },
+    {
+      "id": "l08",
+      "text": "On seven-day prune risk, the chain's own pruning rule reaches a Brier skill of point one six. Logistic regression, point three one. Gradient boosting, point four one. That gap is where miners compete."
+    },
+    {
+      "id": "l09",
+      "text": "Then we tried to cheat it. The simulator runs the real miner and validator code on those same mainnet panels."
+    },
+    {
+      "id": "l10",
+      "text": "The honest model takes all the weight. The baseline copier, the lag copier, three sybils, the lazy miner, the replayer and the late miner all get zero."
+    },
+    {
+      "id": "l11",
+      "text": "A second validator, rebuilt from an empty store, gets the same table, bit for bit."
+    },
+    {
+      "id": "l12",
+      "text": "Next, the same code goes onto a real chain. First a local subtensor, then testnet."
+    },
+    {
+      "id": "l13",
+      "text": "Who pays for this? Miners deciding if a seat will last. Stakers watching churn. Funds doing diligence."
+    },
+    {
+      "id": "l14",
+      "text": "Forecasts ship inside Preflight, which already has a site, an API, an MCP server and a Telegram bot. One outside integration has called it about two thousand times since November."
+    },
+    {
+      "id": "l15",
+      "text": "Pro is planned at twenty-nine dollars a month, with prune alerts on Telegram. Half of revenue buys back and burns the subnet's alpha."
+    },
+    {
+      "id": "l16",
+      "text": "Preflight Forecast. Know before your seat is gone."
+    }
+  ]
+}

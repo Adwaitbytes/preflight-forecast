@@ -1,0 +1,134 @@
+[
+  {
+    "text": "Pro",
+    "start": 0.09,
+    "end": 0.28,
+    "id": "w0"
+  },
+  {
+    "text": "is",
+    "start": 0.28,
+    "end": 0.42,
+    "id": "w1"
+  },
+  {
+    "text": "planned",
+    "start": 0.5,
+    "end": 1.14,
+    "id": "w2"
+  },
+  {
+    "text": "at",
+    "start": 1.14,
+    "end": 1.33,
+    "id": "w3"
+  },
+  {
+    "text": "$29",
+    "start": 1.33,
+    "end": 1.99,
+    "id": "w4"
+  },
+  {
+    "text": "a",
+    "start": 1.99,
+    "end": 2.08,
+    "id": "w5"
+  },
+  {
+    "text": "month,",
+    "start": 2.08,
+    "end": 2.7,
+    "id": "w6"
+  },
+  {
+    "text": "with",
+    "start": 2.87,
+    "end": 2.96,
+    "id": "w7"
+  },
+  {
+    "text": "prune",
+    "start": 2.96,
+    "end": 3.26,
+    "id": "w8"
+  },
+  {
+    "text": "alerts",
+    "start": 3.26,
+    "end": 3.61,
+    "id": "w9"
+  },
+  {
+    "text": "on",
+    "start": 3.66,
+    "end": 3.84,
+    "id": "w10"
+  },
+  {
+    "text": "Telegram.",
+    "start": 3.84,
+    "end": 4.96,
+    "id": "w11"
+  },
+  {
+    "text": "Half",
+    "start": 5.05,
+    "end": 5.22,
+    "id": "w12"
+  },
+  {
+    "text": "of",
+    "start": 5.22,
+    "end": 5.33,
+    "id": "w13"
+  },
+  {
+    "text": "revenue",
+    "start": 5.36,
+    "end": 5.79,
+    "id": "w14"
+  },
+  {
+    "text": "buys",
+    "start": 5.8,
+    "end": 5.99,
+    "id": "w15"
+  },
+  {
+    "text": "back",
+    "start": 6.09,
+    "end": 6.32,
+    "id": "w16"
+  },
+  {
+    "text": "and",
+    "start": 6.32,
+    "end": 6.51,
+    "id": "w17"
+  },
+  {
+    "text": "burns",
+    "start": 6.51,
+    "end": 6.83,
+    "id": "w18"
+  },
+  {
+    "text": "the",
+    "start": 6.83,
+    "end": 7.02,
+    "id": "w19"
+  },
+  {
+    "text": "subnet's",
+    "start": 7.02,
+    "end": 7.52,
+    "id": "w20"
+  },
+  {
+    "text": "alpha.",
+    "start": 7.59,
+    "end": 8.08,
+    "id": "w21"
+  }
+]

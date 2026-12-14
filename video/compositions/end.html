@@ -1,0 +1,47 @@
+<template>
+  <style>
+    @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: "Geist Mono"; src: url("assets/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: "Instrument Serif"; src: url("assets/fonts/InstrumentSerif-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #040407; font-family: "Geist", sans-serif; color: #fff; }
+    #root p { margin: 0; }
+    .serif { font-family: "Instrument Serif", serif; font-style: italic; font-weight: 400; letter-spacing: -0.01em; color: #9db0ff; }
+    #end-lock { position: absolute; left: 0; right: 0; top: 330px; display: flex; justify-content: center; align-items: center; gap: 34px; }
+    #end-mark { width: 150px; height: 150px; flex: none; }
+    #end-word { font-weight: 300; font-size: 132px; line-height: 1; letter-spacing: -0.045em; white-space: nowrap; clip-path: inset(0 100% 0 0); }
+    #end-word .serif { font-size: 146px; }
+    #end-tag { position: absolute; left: 0; right: 0; top: 530px; text-align: center; font-size: 48px; line-height: 58px; letter-spacing: -0.02em; color: rgba(255,255,255,.75); }
+    #end-repo { position: absolute; left: 0; right: 0; top: 690px; text-align: center; font-family: "Geist Mono", monospace; font-size: 40px; line-height: 50px; color: #fff; }
+    #end-repo span { display: inline-block; padding: 18px 34px; border-radius: 16px; background: rgba(124,147,255,.10); box-shadow: inset 0 0 0 2px rgba(124,147,255,.4); }
+    #end-by { position: absolute; left: 0; right: 0; top: 820px; text-align: center; font-size: 36px; line-height: 46px; letter-spacing: -0.01em; }
+    #end-by .m { color: rgba(255,255,255,.55); }
+    #end-track { position: absolute; left: 0; right: 0; top: 884px; text-align: center; font-family: "Geist Mono", monospace; font-size: 28px; line-height: 36px; color: rgba(255,255,255,.45); }
+  </style>
+  <div id="root" data-composition-id="end" data-width="1920" data-height="1080" data-duration="7.5">
+    <div id="end-lock" class="clip" data-start="0" data-duration="7.5" data-track-index="1">
+      <svg id="end-mark" viewBox="0 0 24 24" fill="none">
+        <path id="end-mark-p" d="M7.5 18.5V5.5H12a4.5 4.5 0 0 1 0 9" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        <circle id="end-mark-n" cx="12.75" cy="14.5" r="2.25" fill="#7c93ff" />
+      </svg>
+      <p id="end-word">Preflight <span class="serif">Forecast</span></p>
+    </div>
+    <p id="end-tag" class="clip" data-start="0" data-duration="7.5" data-track-index="2">Know before your seat is gone.</p>
+    <p id="end-repo" class="clip" data-start="0" data-duration="7.5" data-track-index="3"><span>github.com/Adwaitbytes/preflight-forecast</span></p>
+    <p id="end-by" class="clip" data-start="0" data-duration="7.5" data-track-index="4"><span class="m">Built by</span> Adwait Keshari</p>
+    <p id="end-track" class="clip" data-start="0" data-duration="7.5" data-track-index="5">Track 1 · Build a Subnet · 2026 Bittensor Global Hackathon</p>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const blurIn = { opacity: 0, filter: "blur(8px)" };
+    const sharp = { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "power2.out" };
+    // The mark draws itself, its node lands, then the wordmark wipes in on the spoken name
+    tl.fromTo("#end-mark-p", { strokeDasharray: 40, strokeDashoffset: 40 }, { strokeDashoffset: 0, duration: 0.7, ease: "power2.inOut" }, 0.1);
+    tl.fromTo("#end-mark-n", { scale: 0, transformOrigin: "12.75px 14.5px" }, { scale: 1, duration: 0.45, ease: "back.out(1.6)" }, 0.75);
+    tl.fromTo("#end-word", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.9, ease: "power3.out" }, 0.62);
+    tl.fromTo("#end-tag", blurIn, sharp, 2.05);
+    tl.fromTo("#end-repo", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.7, ease: "expo.out" }, 3.0);
+    tl.fromTo("#end-by", blurIn, sharp, 3.5);
+    tl.fromTo("#end-track", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 3.9);
+    window.__timelines["end"] = tl;
+  </script>
+</template>

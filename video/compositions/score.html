@@ -1,0 +1,55 @@
+<template>
+  <style>
+    @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: "Geist Mono"; src: url("assets/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: "Instrument Serif"; src: url("assets/fonts/InstrumentSerif-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #040407; font-family: "Geist", sans-serif; color: #17191e; }
+    #root p { margin: 0; }
+    .mono { font-family: "Geist Mono", monospace; }
+    .serif { font-family: "Instrument Serif", serif; font-style: italic; font-weight: 400; letter-spacing: -0.01em; color: #2f4fe0; }
+    .mute { color: #4a4f5a; }
+    #score-flood { position: absolute; inset: 0; background: #efeae2; }
+
+    .score-loss { position: absolute; left: 144px; font-size: 34px; line-height: 44px; white-space: nowrap; }
+    .score-loss b { display: inline-block; width: 200px; font-weight: 500; color: #17191e; }
+    #score-brier { top: 150px; }
+    #score-pinball { top: 206px; }
+
+    #score-skill { position: absolute; left: 144px; top: 330px; font-weight: 300; font-size: 92px; line-height: 1.05; letter-spacing: -0.04em; white-space: nowrap; }
+    #score-skill .serif { font-size: 100px; }
+    #score-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin-left: 18px; font-size: 64px; line-height: 1.15; }
+    #score-frac .bar { display: block; width: 100%; height: 4px; background: #17191e; margin: 6px 0; }
+    #score-base { position: absolute; left: 150px; top: 560px; font-size: 30px; line-height: 40px; white-space: nowrap; }
+
+    #score-weight { position: absolute; left: 144px; top: 700px; font-weight: 300; font-size: 80px; line-height: 1; letter-spacing: -0.04em; white-space: nowrap; }
+    #score-gate { position: absolute; left: 150px; top: 810px; font-size: 32px; line-height: 44px; white-space: nowrap; }
+    #score-gate b { font-weight: 500; }
+    #score-src { position: absolute; right: 144px; top: 1000px; font-size: 28px; line-height: 36px; color: #4a4f5a; white-space: nowrap; }
+  </style>
+  <div id="root" data-composition-id="score" data-width="1920" data-height="1080" data-duration="8.6">
+    <div id="score-flood" class="clip" data-start="0" data-duration="8.6" data-track-index="0"></div>
+    <p id="score-brier" class="clip score-loss mono" data-start="0" data-duration="8.6" data-track-index="1"><b>Brier</b><span class="mute">probabilities · prune_7d, prune_1d</span></p>
+    <p id="score-pinball" class="clip score-loss mono" data-start="0" data-duration="8.6" data-track-index="2"><b>pinball</b><span class="mute">quantiles · burn_avg_1d</span></p>
+    <div id="score-skill" class="clip" data-start="0" data-duration="8.6" data-track-index="3">skill = 1 − <span id="score-frac"><span>Σ loss(miner)</span><span class="bar"></span><span>Σ loss(<span class="serif">baseline</span>)</span></span></div>
+    <p id="score-base" class="clip mono mute" data-start="0" data-duration="8.6" data-track-index="4">baseline: B1 persistence or trailing prune rate, or B2 last round's lagged consensus</p>
+    <p id="score-weight" class="clip" data-start="0" data-duration="8.6" data-track-index="5">weight ∝ e<sup style="font-size:48px">15 · S</sup></p>
+    <p id="score-gate" class="clip mono" data-start="0" data-duration="8.6" data-track-index="6"><span class="mute">only when</span> <b>S &gt; max(0.005, 1·SE)</b> <span class="mute">and coverage</span> <b>≥ 0.8</b><span class="mute">; else the owner burns it</span></p>
+    <p id="score-src" class="clip" data-start="0" data-duration="8.6" data-track-index="7">docs/MECHANISM.md §4 · registry v1</p>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const blurIn = { opacity: 0, filter: "blur(8px)" };
+    const sharp = { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" };
+
+    // Colour flood: the round's dark chain gives way to the paper where it is scored
+    tl.fromTo("#score-flood", { opacity: 0 }, { opacity: 1, duration: 0.42, ease: "power2.inOut" }, 0);
+    tl.fromTo("#score-brier", blurIn, sharp, 1.62);
+    tl.fromTo("#score-pinball", blurIn, sharp, 2.2);
+    tl.fromTo("#score-skill", blurIn, { ...sharp, duration: 0.3 }, 3.35);
+    tl.fromTo("#score-base", blurIn, { ...sharp, duration: 0.25 }, 4.1);
+    tl.fromTo("#score-weight", blurIn, { ...sharp, duration: 0.3 }, 5.55);
+    tl.fromTo("#score-gate", blurIn, { ...sharp, duration: 0.25 }, 5.85);
+    tl.fromTo("#score-src", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 1.0);
+    window.__timelines["score"] = tl;
+  </script>
+</template>

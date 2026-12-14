@@ -1,0 +1,44 @@
+source:   mainnet panels from backtest/data (blocks 9,425,700 to 9,722,700, 6-hour grid)
+rounds:   1 to 112 (testnet schedule: DELTA 1,800 blocks, window 28 rounds = 7 days, BETA 15)
+registry: hash matches the owner commitment
+
+what the validator saw at each cutoff (rounds per outcome):
+  model        honest, prune-risk model   ok x112
+  persistence  copies the baseline        ok x112
+  lazy         point guess, skips prunes  ok x112
+  lag-copier   copies model, lagged       ok x112
+  replayer     replays model's bytes      S6 ciphertext copies an earlier commitment x112
+  sybil-1      sybil variant              ok x112
+  sybil-2      sybil variant              ok x112
+  sybil-3      sybil variant              ok x112
+  late         commits after cutoff       S4 opens before the embargo ends x111
+
+window ending round 117; baselines burn_avg_1d=B1, prune_1d=B1, prune_7d=B2
+ uid  miner             skill      se   cov rnds pool  weight  status
+   2  model           +0.2218  0.0485  1.00   27    -  1.0000  ELIGIBLE
+   3  persistence     -0.0678  0.0042  1.00   27    -  0.0000  S -0.0678 <= 0.0050
+   5  lag-copier      -0.1601  0.0237  0.94   27    -  0.0000  S -0.1601 <= 0.0237
+   8  sybil-2         -0.3020  0.0223  1.00   27    7  0.0000  S -0.3020 <= 0.0223
+   7  sybil-1         -0.3023  0.0234  1.00   27    7  0.0000  S -0.3023 <= 0.0234
+   9  sybil-3         -0.3046  0.0233  1.00   27    7  0.0000  S -0.3046 <= 0.0233
+   4  lazy            -0.9268  0.0055  0.05   27    -  0.0000  coverage 0.05; S -0.9268 <= 0.0055
+   6  replayer        -1.0000  0.0000  0.00   27    -  0.0000  coverage 0.00; S -1.0000 <= 0.0050
+  10  late            -1.0000  0.0000  0.00   27    -  0.0000  coverage 0.00; S -1.0000 <= 0.0050
+score table sha256 dd77cac85363c4e9f0375bfb839fc7902c1689508dab46fdaabd21e6dd077642
+(owner uid 0 and validator uid 1 never commit; their rows are hidden)
+
+skill per family (ratio of summed losses against the baseline):
+  model        burn_avg_1d -0.116  prune_1d +0.035  prune_7d +0.371
+  persistence  burn_avg_1d -0.035  prune_1d +0.000  prune_7d -0.107
+  lazy         burn_avg_1d -0.268  prune_1d -1.000  prune_7d -1.000
+  lag-copier   burn_avg_1d -0.433  prune_1d -0.170  prune_7d -0.110
+  replayer     burn_avg_1d -1.000  prune_1d -1.000  prune_7d -1.000
+  sybil-1      burn_avg_1d -0.201  prune_1d -0.242  prune_7d -0.349
+  sybil-2      burn_avg_1d -0.314  prune_1d -0.214  prune_7d -0.344
+  sybil-3      burn_avg_1d -0.243  prune_1d -0.222  prune_7d -0.356
+  late         burn_avg_1d -1.000  prune_1d -1.000  prune_7d -1.000
+weights set 29 times through the host (commit-reveal on)
+a second validator replaying from an empty store got the same table, bit for bit
+
+(89.1 s)
+uv run python scripts/simulate.py  87.78s user 1.21s system 99% cpu 1:29.31 total

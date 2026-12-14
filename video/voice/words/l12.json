@@ -1,0 +1,92 @@
+[
+  {
+    "text": "Next,",
+    "start": 0.04,
+    "end": 0.47,
+    "id": "w0"
+  },
+  {
+    "text": "the",
+    "start": 0.55,
+    "end": 0.74,
+    "id": "w1"
+  },
+  {
+    "text": "same",
+    "start": 0.74,
+    "end": 1.07,
+    "id": "w2"
+  },
+  {
+    "text": "code",
+    "start": 1.07,
+    "end": 1.4,
+    "id": "w3"
+  },
+  {
+    "text": "goes",
+    "start": 1.4,
+    "end": 1.72,
+    "id": "w4"
+  },
+  {
+    "text": "onto",
+    "start": 1.74,
+    "end": 2.06,
+    "id": "w5"
+  },
+  {
+    "text": "a",
+    "start": 2.06,
+    "end": 2.14,
+    "id": "w6"
+  },
+  {
+    "text": "real",
+    "start": 2.14,
+    "end": 2.47,
+    "id": "w7"
+  },
+  {
+    "text": "chain.",
+    "start": 2.47,
+    "end": 3.2,
+    "id": "w8"
+  },
+  {
+    "text": "First,",
+    "start": 3.24,
+    "end": 3.67,
+    "id": "w9"
+  },
+  {
+    "text": "a",
+    "start": 3.75,
+    "end": 3.76,
+    "id": "w10"
+  },
+  {
+    "text": "local",
+    "start": 3.76,
+    "end": 4.11,
+    "id": "w11"
+  },
+  {
+    "text": "subtensor,",
+    "start": 4.11,
+    "end": 4.92,
+    "id": "w12"
+  },
+  {
+    "text": "then",
+    "start": 4.92,
+    "end": 5.42,
+    "id": "w13"
+  },
+  {
+    "text": "testnet.",
+    "start": 5.42,
+    "end": 6.67,
+    "id": "w14"
+  }
+]

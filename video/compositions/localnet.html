@@ -1,0 +1,47 @@
+<template>
+  <style>
+    @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: "Geist Mono"; src: url("assets/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: "Instrument Serif"; src: url("assets/fonts/InstrumentSerif-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; font-family: "Geist", sans-serif; color: #fff; }
+    #root p { margin: 0; }
+    .mono { font-family: "Geist Mono", monospace; }
+    .serif { font-family: "Instrument Serif", serif; font-style: italic; font-weight: 400; letter-spacing: -0.01em; color: #9db0ff; }
+    #ln-title { position: absolute; left: 144px; top: 120px; font-weight: 300; font-size: 110px; line-height: 1; letter-spacing: -0.045em; white-space: nowrap; }
+    #ln-title .serif { font-size: 122px; }
+    #ln-card { position: absolute; left: 144px; top: 300px; width: 1100px; padding: 34px 40px; border-radius: 20px; background: #111215; box-shadow: 0 0 0 1px rgba(255,255,255,.08); }
+    #ln-card p { display: flex; justify-content: space-between; font-size: 32px; line-height: 64px; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,.06); }
+    #ln-card p:last-child { border-bottom: 0; }
+    #ln-card .k { color: rgba(255,255,255,.62); }
+    #ln-card .v { color: #fff; font-weight: 500; }
+    #ln-tag { position: absolute; left: 1300px; top: 316px; width: 476px; padding: 22px 26px; border-radius: 16px; background: rgba(124,147,255,.10); box-shadow: inset 0 0 0 2px rgba(124,147,255,.35); font-size: 28px; line-height: 38px; color: #a9b8ff; }
+    #ln-tag b { display: block; font-family: "Geist Mono", monospace; font-weight: 500; letter-spacing: 0.04em; margin-bottom: 6px; }
+    #ln-next { position: absolute; left: 144px; top: 860px; font-size: 44px; line-height: 54px; letter-spacing: -0.02em; white-space: nowrap; }
+    #ln-next .m { color: rgba(255,255,255,.62); }
+  </style>
+  <!-- PLACEHOLDER SCENE. Fill each .v from docs/LOCALNET_RUN.md once the localnet run is written up,
+       then remove #ln-tag. Do not put numbers here that are not in that file. -->
+  <div id="root" data-composition-id="localnet" data-width="1920" data-height="1080" data-duration="7.0">
+    <p id="ln-title" class="clip" data-start="0" data-duration="7.0" data-track-index="1">On a real <span class="serif">chain</span></p>
+    <div id="ln-card" class="clip mono" data-start="0" data-duration="7.0" data-track-index="2">
+      <p><span class="k">chain</span><span class="v" id="ln-v-chain">local subtensor</span></p>
+      <p><span class="k">blocks</span><span class="v" id="ln-v-blocks">—</span></p>
+      <p><span class="k">sealed commitments admitted</span><span class="v" id="ln-v-commits">—</span></p>
+      <p><span class="k">reveals decrypted</span><span class="v" id="ln-v-reveals">—</span></p>
+      <p><span class="k">set_weights on chain</span><span class="v" id="ln-v-weights">—</span></p>
+    </div>
+    <div id="ln-tag" class="clip" data-start="0" data-duration="7.0" data-track-index="3"><b>PLACEHOLDER</b>Numbers fill in from docs/LOCALNET_RUN.md when the localnet run is written up</div>
+    <p id="ln-next" class="clip" data-start="0" data-duration="7.0" data-track-index="4">Then <span class="serif" style="font-size:52px">testnet</span> <span class="m">· runbook in docs/TESTNET.md</span></p>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const blurIn = { opacity: 0, filter: "blur(8px)" };
+    const sharp = { opacity: 1, filter: "blur(0px)", duration: 0.22, ease: "power2.out" };
+    tl.fromTo("#ln-title", blurIn, sharp, 0.2);
+    tl.fromTo("#ln-card", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.7, ease: "expo.out" }, 2.3);
+    tl.fromTo("#ln-card p", { opacity: 0 }, { opacity: 1, duration: 0.2, stagger: 0.12 }, 2.5);
+    tl.fromTo("#ln-tag", blurIn, sharp, 2.8);
+    tl.fromTo("#ln-next", blurIn, sharp, 4.85);
+    window.__timelines["localnet"] = tl;
+  </script>
+</template>

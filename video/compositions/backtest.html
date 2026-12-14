@@ -1,0 +1,110 @@
+<template>
+  <style>
+    @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: "Geist Mono"; src: url("assets/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: "Instrument Serif"; src: url("assets/fonts/InstrumentSerif-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #efeae2; font-family: "Geist", sans-serif; color: #17191e; }
+    #root p { margin: 0; }
+    .w { display: inline-block; }
+    .mono { font-family: "Geist Mono", monospace; }
+    .serif { font-family: "Instrument Serif", serif; font-style: italic; font-weight: 400; letter-spacing: -0.01em; color: #2f4fe0; }
+    .mute { color: #4a4f5a; }
+
+    #bt-q { position: absolute; left: 144px; top: 300px; font-weight: 300; font-size: 120px; line-height: 1; letter-spacing: -0.045em; white-space: nowrap; }
+    #bt-q .serif { font-size: 134px; }
+    #bt-data { position: absolute; left: 150px; top: 480px; font-size: 40px; line-height: 52px; letter-spacing: -0.02em; white-space: nowrap; }
+    #bt-data b { font-weight: 500; }
+    #bt-data2 { position: absolute; left: 150px; top: 550px; font-size: 30px; line-height: 40px; white-space: nowrap; color: #4a4f5a; }
+
+    #bt-head { position: absolute; left: 144px; top: 120px; font-weight: 300; font-size: 72px; line-height: 1; letter-spacing: -0.04em; white-space: nowrap; }
+    #bt-head2 { position: absolute; left: 148px; top: 206px; font-size: 30px; line-height: 40px; color: #4a4f5a; white-space: nowrap; }
+
+    .bt-row { position: absolute; left: 0; width: 1920px; height: 96px; }
+    .bt-lab { position: absolute; left: 144px; top: 14px; width: 470px; font-size: 38px; line-height: 44px; letter-spacing: -0.02em; white-space: nowrap; }
+    .bt-lab small { display: block; font-family: "Geist Mono", monospace; font-size: 28px; line-height: 34px; color: #4a4f5a; letter-spacing: 0; }
+    .bt-bar { position: absolute; left: 640px; top: 20px; height: 56px; border-radius: 0 10px 10px 0; background: #b9b2a6; transform-origin: 0 50%; }
+    .bt-ci { position: absolute; top: 46px; height: 4px; background: #17191e; }
+    .bt-ci::before, .bt-ci::after { content: ""; position: absolute; top: -12px; width: 4px; height: 28px; background: #17191e; }
+    .bt-ci::before { left: 0; } .bt-ci::after { right: 0; }
+    .bt-val { position: absolute; top: 18px; font-weight: 300; font-size: 60px; line-height: 60px; letter-spacing: -0.03em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .bt-val .mono { font-size: 28px; letter-spacing: 0; color: #4a4f5a; margin-left: 18px; vertical-align: 8px; }
+    #bt-zero { position: absolute; left: 638px; top: 300px; width: 4px; height: 470px; background: #17191e; }
+
+    #bt-gap { position: absolute; top: 850px; height: 4px; background: #2f4fe0; }
+    #bt-gap::before, #bt-gap::after { content: ""; position: absolute; top: -14px; width: 4px; height: 32px; background: #2f4fe0; }
+    #bt-gap::before { left: 0; } #bt-gap::after { right: 0; }
+    #bt-gap-lab { position: absolute; top: 880px; font-size: 44px; line-height: 52px; letter-spacing: -0.02em; white-space: nowrap; }
+    #bt-src { position: absolute; right: 144px; top: 1000px; font-size: 28px; line-height: 36px; color: #4a4f5a; white-space: nowrap; }
+  </style>
+  <div id="root" data-composition-id="backtest" data-width="1920" data-height="1080" data-duration="21.2">
+    <p id="bt-q" class="clip" data-start="0" data-duration="7.4" data-track-index="1"><span class="w">Can</span> <span class="w">anyone</span> <span class="w">beat</span> <span class="w">the</span> <span class="w serif">baseline?</span></p>
+    <p id="bt-data" class="clip" data-start="0" data-duration="7.4" data-track-index="2"><span class="w"><b>41 days</b> of mainnet</span> <span class="w mute">·</span> <span class="w"><b>138</b> subnets</span> <span class="w mute">·</span> <span class="w"><b>5.3 million</b> UID rows</span></p>
+    <p id="bt-data2" class="clip mono" data-start="0" data-duration="7.4" data-track-index="3">blocks 9,425,700 → 9,722,700 · last 14 days held out</p>
+
+    <p id="bt-head" class="clip" data-start="7.0" data-duration="14.2" data-track-index="1">7-day prune risk</p>
+    <p id="bt-head2" class="clip mono" data-start="7.0" data-duration="14.2" data-track-index="2">Brier skill vs the base rate, held-out test · bars 95% CI</p>
+    <div id="bt-zero" class="clip" data-start="7.0" data-duration="14.2" data-track-index="3"></div>
+
+    <div id="bt-r0" class="clip bt-row" data-start="7.0" data-duration="14.2" data-track-index="4" style="top:300px">
+      <p class="bt-lab">Base rate<small>15.3% of UIDs</small></p>
+      <p class="bt-val" style="left:672px">0</p>
+    </div>
+    <div id="bt-r1" class="clip bt-row" data-start="7.0" data-duration="14.2" data-track-index="5" style="top:420px">
+      <p class="bt-lab">Chain's pruning rule<small>lowest emission goes</small></p>
+      <div class="bt-bar" style="width:290px"></div>
+      <div class="bt-ci" style="left:902px;width:51px"></div>
+      <p class="bt-val" style="left:980px">0.161<span class="mono">AUC 0.754</span></p>
+    </div>
+    <div id="bt-r2" class="clip bt-row" data-start="7.0" data-duration="14.2" data-track-index="6" style="top:540px">
+      <p class="bt-lab">Logistic regression<small>about 22 features</small></p>
+      <div class="bt-bar" style="width:554px"></div>
+      <div class="bt-ci" style="left:1149px;width:94px"></div>
+      <p class="bt-val" style="left:1265px">0.308<span class="mono">AUC 0.879</span></p>
+    </div>
+    <div id="bt-r3" class="clip bt-row" data-start="7.0" data-duration="14.2" data-track-index="7" style="top:660px">
+      <p class="bt-lab">Gradient boosting<small>same features</small></p>
+      <div class="bt-bar" style="width:745px;background:#2f4fe0"></div>
+      <div class="bt-ci" style="left:1352px;width:66px"></div>
+      <p class="bt-val" style="left:1440px;color:#2f4fe0">0.414<span class="mono">AUC 0.917</span></p>
+    </div>
+
+    <div id="bt-gap" class="clip" data-start="7.0" data-duration="14.2" data-track-index="8" style="left:930px;width:455px"></div>
+    <p id="bt-gap-lab" class="clip" data-start="7.0" data-duration="14.2" data-track-index="9" style="left:930px">the room miners compete in <span class="mono mute" style="font-size:30px">+0.25</span></p>
+    <p id="bt-src" class="clip mono" data-start="0" data-duration="21.2" data-track-index="10">backtest/results/prune.csv · REPORT.md</p>
+  </div>
+  <script>
+    // Values from backtest/results/prune.csv (7d rows): brier_skill and bss_ci_low/high, auc.
+    // x = 640 + skill * 1800 px: rule 0.1609 [0.1457, 0.1742]; logistic 0.3075 [0.2826, 0.3347]; gbm 0.4138 [0.3956, 0.4326].
+    const tl = gsap.timeline({ paused: true });
+    const blurIn = { opacity: 0, filter: "blur(8px)" };
+    const sharp = { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" };
+    const blurOut = { opacity: 0, filter: "blur(8px)", duration: 0.22, ease: "power3.in" };
+
+    tl.fromTo("#bt-q .w", blurIn, { ...sharp, stagger: 0.12 }, 0.35);
+    tl.fromTo("#bt-data .w", blurIn, { ...sharp, stagger: 0.32 }, 3.2);
+    tl.fromTo("#bt-data2", blurIn, sharp, 4.7);
+    tl.to(["#bt-q", "#bt-data", "#bt-data2"], blurOut, 7.0);
+
+    tl.fromTo("#bt-head", blurIn, sharp, 7.3);
+    tl.fromTo("#bt-head2", blurIn, sharp, 7.6);
+    tl.fromTo("#bt-zero", { scaleY: 0, transformOrigin: "50% 0%" }, { scaleY: 1, duration: 0.6, ease: "power2.inOut" }, 7.5);
+    tl.fromTo("#bt-r0", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 8.0);
+
+    // Each bar grows and lands on the word that says its number
+    const row = (id, start, land) => {
+      tl.fromTo(id + " .bt-lab", blurIn, sharp, start - 0.3);
+      tl.fromTo(id, { opacity: 1 }, { opacity: 1, duration: 0.01 }, start - 0.3);
+      tl.fromTo(id + " .bt-bar", { scaleX: 0 }, { scaleX: 1, duration: land - start, ease: "power2.out" }, start);
+      tl.fromTo(id + " .bt-ci", { opacity: 0 }, { opacity: 1, duration: 0.25 }, land - 0.1);
+      tl.fromTo(id + " .bt-val", blurIn, { ...sharp, duration: 0.22 }, land - 0.12);
+    };
+    tl.set(["#bt-r1", "#bt-r2", "#bt-r3"], { opacity: 0 }, 0);
+    row("#bt-r1", 10.6, 11.6);
+    row("#bt-r2", 13.4, 14.7);
+    row("#bt-r3", 16.2, 17.5);
+    tl.to(["#bt-r1 .bt-bar", "#bt-r2 .bt-bar"], { opacity: 0.55, duration: 0.4 }, 18.4);
+    tl.fromTo("#bt-gap", { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 0.6, ease: "expo.out" }, 18.45);
+    tl.fromTo("#bt-gap-lab", blurIn, { ...sharp, duration: 0.25 }, 18.8);
+    window.__timelines["backtest"] = tl;
+  </script>
+</template>
