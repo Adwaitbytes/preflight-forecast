@@ -68,7 +68,10 @@ def test_build_strategy() -> None:
         build_strategy("magic")
 
 
-def test_lag_copy_can_only_reach_forecasts_two_rounds_old() -> None:
+@pytest.mark.parametrize("source_offset", [0, 9_500_000])
+def test_lag_copy_can_only_reach_forecasts_two_rounds_old(source_offset: int) -> None:
+    """The round comes from the host's head, never from the source block a strategy is
+    handed: on testnet or a localnet replay those are different chains' numbers."""
     from forecast.miner import Miner, MinerConfig
     from forecast.sim.actors import Informed
     from forecast.sim.worlds import fake_hotkey
@@ -100,10 +103,10 @@ def test_lag_copy_can_only_reach_forecasts_two_rounds_old() -> None:
         result = source.step()
         assert result is not None
         built[r] = {item.instance.key: slot for item, slot in zip(result.layout, result.slots, strict=True)}
-    now = schedule.cutoff(3) - 20  # inside round 3: round 2 has not opened yet, round 1 has
+    net.host.head_block = schedule.cutoff(3) - 20  # inside round 3: round 2 has not opened yet, round 1 has
     family = copier.families[0]
     instance = next(item.instance for item in result.layout if item.family.id == family.id)
-    copied = copier.forecast(family, net.source, instance, now)
+    copied = copier.forecast(family, net.source, instance, net.host.head_block + source_offset)
     assert copier.source_round == 1
     sent = built[1][instance.key]
     if isinstance(sent, Quantiles):

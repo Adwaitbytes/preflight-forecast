@@ -217,7 +217,9 @@ class LagCopy:
         return slots
 
     def forecast(self, family: TargetFamily, view: SourceView, instance: Instance, now: int) -> Slot:
-        current = self.registry.schedule.round_for_block(now) or 0
+        # Rounds are host blocks; `now` is a source block, another chain's number.
+        del now
+        current = self.registry.schedule.round_for_block(self.host.head()) or 0
         for back in range(1, 4):
             slots = self._opened(current - back, view) if current - back >= 1 else None
             if slots is not None and instance.key in slots:
