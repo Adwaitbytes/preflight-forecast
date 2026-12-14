@@ -1,0 +1,320 @@
+"""The validator loop (MECHANISM.md 6.1), one `step` at a time.
+
+    1. snapshot   every round whose cutoff is finalized: commitments and UIDs at C_r,
+                  checks S1 to S6, the instance set at O_r, baselines and resolve blocks
+    2. open       each admitted commitment once its drand round is out: decrypt locally,
+                  parse, check V1 and V2
+    3. resolve    each instance once T + finality is final on the source chain
+    4. score      the window, the gate, pooling, softmax, the burn-to-owner rule
+    5. weights    once per interval through `SetWeights`, which seals them itself when
+                  the subnet runs commit-reveal; a dry run prints them instead
+
+Every input is pinned to a block or a drand round, so a validator that restarts, or a
+second validator, files the same rounds and sets the same weights.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from .admission import Opening, admit, open_commitment
+from .codec import SlotKind
+from .engine import InstanceRecord, Miner, ScoreTable, score
+from .host import HostChain
+from .registry import LoadedRegistry
+from .sealing import Timelock
+from .source import SourceView, block_at_or_before
+from .store import NewInstance, Store
+from .targets import TargetFamily, build_families, round_layout
+
+SPEC_VERSION = 1
+# An undecryptable payload is retried across this many steps before it counts as a
+# failed reveal: a drand relay outage must not zero a miner on one validator only.
+MAX_OPEN_ATTEMPTS = 3
+
+log = logging.getLogger("forecast.validator")
+
+
+@dataclass(frozen=True)
+class ValidatorConfig:
+    netuid: int
+    loaded: LoadedRegistry
+    dry_run: bool = False
+    weights_interval: int = 360  # blocks; one tempo
+    version_key: int = SPEC_VERSION
+    commit_score_hash: bool = True
+    # How far back a fresh store starts filing rounds, beyond the window and horizons.
+    backfill_rounds: int | None = None
+
+
+@dataclass
+class StepReport:
+    head: int
+    filed: list[int] = field(default_factory=list[int])
+    opened: dict[str, int] = field(default_factory=dict[str, int])
+    resolved: int = 0
+    table: ScoreTable | None = None
+    weights_set: bool = False
+
+
+class Validator:
+    def __init__(
+        self,
+        config: ValidatorConfig,
+        *,
+        host: HostChain,
+        source: SourceView,
+        timelock: Timelock,
+        store: Store,
+        wallet: Any | None = None,
+        families: list[TargetFamily] | None = None,
+    ) -> None:
+        self.config = config
+        self.host = host
+        self.source = source
+        self.timelock = timelock
+        self.store = store
+        self.wallet = wallet
+        self.registry = config.loaded.registry
+        self.schedule = self.registry.schedule
+        self.families = families or build_families(self.registry, frozenset({config.netuid}))
+        self.by_id = {f.id: f for f in self.families}
+        store.check_meta("registry_sha256", config.loaded.hex)
+        store.check_meta("netuid", str(config.netuid))
+
+    # --- 0. registry ---------------------------------------------------------------------
+
+    def check_registry(self, block: int) -> str | None:
+        """Compare our registry hash with the owner's on-chain one. Returns a problem, or
+        None when they match. Without a published hash there is nothing to compare."""
+        published = self.host.registry_hash(self.config.netuid, block)
+        if published is None:
+            return "the owner has not published a registry hash on chain"
+        if published != self.config.loaded.hex:
+            return f"registry mismatch: on chain {published[:16]}..., local {self.config.loaded.hex[:16]}..."
+        return None
+
+    # --- 1. snapshot ---------------------------------------------------------------------
+
+    def rounds_to_file(self, finalized: int) -> list[int]:
+        closed = self.schedule.last_closed(finalized)
+        if closed is None:
+            return []
+        last = self.store.last_round()
+        if last is None:
+            longest = max(spec.horizon_s for spec in self.registry.enabled)
+            reach = self.schedule.resolution_round(0, longest) + self.registry.window_rounds + 1
+            back = self.config.backfill_rounds if self.config.backfill_rounds is not None else reach
+            first = max(1, closed - back + 1)
+        else:
+            first = last + 1
+        return list(range(first, closed + 1))
+
+    def file_round(self, round_id: int) -> None:
+        netuid = self.config.netuid
+        cutoff = self.schedule.cutoff(round_id)
+        open_block = self.schedule.open(round_id)
+        cutoff_time = self.host.timestamp(cutoff)
+        source_open = block_at_or_before(self.source, self.host.timestamp(open_block))
+        source_cutoff = block_at_or_before(self.source, cutoff_time)
+
+        registered = self.host.uids(netuid, cutoff)
+        coldkeys = self.host.coldkeys(sorted(registered), cutoff)
+        raw = self.host.commitments(netuid, cutoff)
+        admission = admit(
+            raw,
+            registered=registered,
+            open_block=open_block,
+            cutoff_block=cutoff,
+            cutoff_time=cutoff_time,
+            embargo_s=self.schedule.embargo_seconds(),
+            earlier_digests=self.store.admitted_digests(),
+        )
+
+        filed: list[NewInstance] = []
+        for item in round_layout(self.families, self.source, source_open):
+            family = item.family
+            resolve_block = self.source.block_at_or_after(cutoff_time + family.spec.horizon_s)
+            filed.append(
+                NewInstance(
+                    record=InstanceRecord(
+                        round_id=round_id,
+                        slot=item.slot,
+                        family_id=family.id,
+                        key=item.instance.key,
+                        kind=family.kind,
+                        transform=family.spec.transform,
+                        resolution_round=self.schedule.resolution_round(round_id, family.spec.horizon_s),
+                        persistence=family.persistence(self.source, item.instance, source_cutoff),
+                        b1=family.reference(self.source, item.instance, source_cutoff),
+                    ),
+                    instance=item.instance,
+                    resolve_block=resolve_block,
+                )
+            )
+        self.store.save_round(
+            round_id,
+            cutoff_block=cutoff,
+            cutoff_time=cutoff_time,
+            source_open=source_open,
+            source_cutoff=source_cutoff,
+            participants={hk: (uid, coldkeys.get(hk, "")) for hk, uid in registered.items()},
+            admission=admission,
+            commitment_blocks={c.hotkey: c.block for c in raw},
+            instances=filed,
+        )
+        rejected = ", ".join(f"{hk[:8]}: {why.value}" for hk, why in sorted(admission.rejected.items()))
+        log.info(
+            "round %d filed at cutoff %d: %d instances, %d sealed admitted%s",
+            round_id,
+            cutoff,
+            len(filed),
+            len(admission.admitted),
+            f", rejected {rejected}" if rejected else "",
+        )
+
+    # --- 2. open -------------------------------------------------------------------------
+
+    def layout_kinds(self, round_id: int) -> list[SlotKind]:
+        return [rec.kind for rec in self.store.records(round_id) if rec.round_id == round_id]
+
+    def open_ready(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        current = self.timelock.current_round()
+        kinds_cache: dict[int, list[SlotKind]] = {}
+        for round_id, sealed in self.store.sealed_to_open(MAX_OPEN_ATTEMPTS):
+            if sealed.reveal_round > current:
+                continue
+            kinds = kinds_cache.setdefault(round_id, self.layout_kinds(round_id))
+            opened = open_commitment(
+                sealed,
+                round_id=round_id,
+                netuid=self.config.netuid,
+                registry_hash=self.config.loaded.sha256,
+                layout=kinds,
+                k=self.registry.k,
+                timelock=self.timelock,
+            )
+            if opened.status is Opening.NOT_READY:
+                continue
+            final = opened.status is not Opening.UNDECRYPTABLE
+            if opened.status is Opening.UNDECRYPTABLE:
+                final = self.store.attempts(round_id, sealed.hotkey) + 1 >= MAX_OPEN_ATTEMPTS
+            self.store.save_opening(round_id, sealed.hotkey, opened, final=final)
+            counts[opened.status.value] = counts.get(opened.status.value, 0) + 1
+            if opened.status is not Opening.OK:
+                log.info("round %d %s: %s %s", round_id, sealed.hotkey[:8], opened.status.value, opened.detail)
+        return counts
+
+    # --- 3. resolve ----------------------------------------------------------------------
+
+    def resolve_ready(self) -> int:
+        final_head = self.source.head() - self.registry.finality_blocks
+        done = 0
+        for pending in self.store.unresolved():
+            if pending.resolve_block > final_head:
+                continue
+            family = self.by_id.get(pending.family_id)
+            if family is None:
+                self.store.save_resolution(pending.round_id, pending.slot, None, True)
+                continue
+            truth = family.resolve(self.source, pending.instance, pending.source_cutoff, pending.resolve_block)
+            void = truth is None or family.void_at_resolve(
+                self.source,
+                pending.instance,
+                pending.source_cutoff,
+                pending.resolve_block,
+                self.store.insider_coldkeys(pending.round_id),
+            )
+            self.store.save_resolution(pending.round_id, pending.slot, truth, void)
+            done += 1
+        return done
+
+    # --- 4. score ------------------------------------------------------------------------
+
+    def score(self, head: int) -> ScoreTable:
+        window_end = self.schedule.round_for_block(head) or 0
+        netuid = self.config.netuid
+        registered = self.host.uids(netuid, head)
+        coldkeys = self.host.coldkeys(sorted(registered), head)
+        owner = self.host.owner_hotkey(netuid, head)
+        miners = [Miner(hk, uid, coldkeys.get(hk, hk)) for hk, uid in registered.items()]
+        # Two windows back: the baseline choice looks at the previous window, and B2 at r-1.
+        since = max(0, window_end - 2 * self.registry.window_rounds - 8)
+        return score(
+            self.registry,
+            self.store.records(since),
+            self.store.forecasts(since),
+            self.store.participants(since),
+            miners,
+            window_end=window_end,
+            owner_uid=registered.get(owner) if owner is not None else None,
+        )
+
+    # --- 5. weights ----------------------------------------------------------------------
+
+    def weights_due(self, head: int) -> bool:
+        last = self.store.last_weights_block()
+        return last is None or head - last >= self.config.weights_interval
+
+    def submit(self, head: int, table: ScoreTable) -> bool:
+        uids = sorted(table.weights)
+        values = [table.weights[u] for u in uids]
+        if not uids:
+            log.warning("no weights to set: no miner is eligible and the owner holds no UID")
+            return False
+        if self.config.dry_run:
+            self.store.log_weights(head, table.sha256, table.weights, submitted=False)
+            return False
+        if self.wallet is None:
+            raise RuntimeError("a wallet is needed to set weights; use --dry-run without one")
+        mode = "commit-reveal" if self.host.commit_reveal_enabled(self.config.netuid) else "plain"
+        result = self.host.set_weights(self.config.netuid, uids, values, self.config.version_key, self.wallet)
+        self.store.log_weights(head, table.sha256, table.weights, submitted=result.success)
+        if result.success:
+            log.info("weights set (%s) for %d uids: %s", mode, len(uids), result.message)
+        else:
+            log.error("setting weights failed: %s", result.message)
+        if result.success and self.config.commit_score_hash:
+            info = {"fields": [{"Sha256": "0x" + table.sha256}]}
+            audit = self.host.submit_commitment(self.config.netuid, info, self.wallet)
+            log.info("score hash %s committed: %s", table.sha256[:16], audit.success)
+        return result.success
+
+    def step(self) -> StepReport:
+        finalized = self.host.finalized()
+        report = StepReport(head=finalized)
+        for round_id in self.rounds_to_file(finalized):
+            self.file_round(round_id)
+            report.filed.append(round_id)
+        report.opened = self.open_ready()
+        report.resolved = self.resolve_ready()
+        report.table = self.score(finalized)
+        if self.weights_due(finalized):
+            report.weights_set = self.submit(finalized, report.table)
+        return report
+
+
+def format_table(table: ScoreTable, labels: dict[str, str] | None = None) -> list[str]:
+    """The score table as aligned text, one miner per line, highest weight first."""
+    names = labels or {}
+    lines = [
+        f"window ending round {table.window_end}; baselines "
+        + ", ".join(f"{k}={v}" for k, v in sorted(table.baselines.items())),
+        f"{'uid':>4} {'miner':<22} {'skill':>8} {'se':>7} {'cov':>5} {'rnds':>4} {'weight':>7}  status",
+    ]
+    rows: Sequence[Any] = sorted(table.miners, key=lambda m: (-m.weight, -m.skill, m.uid))
+    for m in rows:
+        se = f"{m.se:.4f}" if m.se != float("inf") else "inf"
+        status = "ELIGIBLE" if m.eligible else (m.reason or "-")
+        lines.append(
+            f"{m.uid:>4} {names.get(m.hotkey, m.hotkey[:12]):<22} {m.skill:>+8.4f} {se:>7} "
+            f"{m.coverage:>5.2f} {m.rounds:>4} {m.weight:>7.4f}  {status}"
+        )
+    if table.burned and table.owner_uid is not None:
+        lines.append(f"owner uid {table.owner_uid} receives weight 1.0 and burns it (section 4.8)")
+    lines.append(f"score table sha256 {table.sha256}")
+    return lines
