@@ -2,7 +2,7 @@
 
 GOAL: a hackathon judge ends the film knowing what is forecast, how a round is sealed, scored and paid, that the numbers are real (backtest, simulator), and who pays.
 
-OUTPUT: HyperFrames, 1920 x 1080, 30 fps. TIME: 142.5 s x 30 = 4,275 frames. Narrated: the voice is the clock (`voice/words/*.json` holds every word's time per line; line placement in `index.html`). Bed: `assets/bgm/score.mp3` (the Preflight film's score) at 0.13.
+OUTPUT: HyperFrames, 1920 x 1080, 30 fps. TIME: 145.5 s x 30 = 4,365 frames. Narrated: the voice is the clock (`voice/words/*.json` holds every word's time per line; line placement in `index.html`). Bed: `assets/bgm/score.mp3` (the Preflight film's score) at 0.13.
 
 LOOK (Preflight's own): space `#040407`; terminal `#0b0c10` with window `#111215` radius 20; paper `#efeae2`, ink `#17191e`, muted `#4a4f5a`. Accent indigo `#7c93ff`/`#9db0ff` on dark, `#2f4fe0` on paper, one word or one mark per frame. Orange `#ff8a4c` only for "replaced / zero weight". Green `#56d68a` only for "earns weight / matched". Display Geist 300, tracking -0.045em; one Instrument Serif italic accent word per title; data in Geist Mono, never under 28 px.
 
@@ -15,8 +15,8 @@ SHOTS (global s)
 4. score 46.4-55: colour flood to paper; Brier and pinball; ratio-of-sums skill; weight ∝ e^(15·S) with the gate.
 5. backtest 55-76.2: 41 days, 138 subnets; the 7-day ladder 0.161 / 0.308 / 0.414 with 95% CIs and AUC, from `backtest/results/prune.csv`; the gap bracket.
 6. sim 76.2-99: the real `uv run python scripts/simulate.py` output of 15 Dec 2026; the model row goes green, each attacker orange as named; the bit-for-bit line.
-7. localnet 99-106: PLACEHOLDER card to be filled from `docs/LOCALNET_RUN.md`.
-8. market 106-135: buyers one at a time; whip into the real Preflight site and Telegram page; "about 2,000" calls; paper: Pro $29, the planned alert, half of revenue burned.
-9. end 135-142.5: the Preflight mark draws, "Preflight Forecast" wipes in, repo URL, "Built by Adwait Keshari".
+7. localnet 99-109: the real localnet run from `docs/LOCALNET_RUN.md` (netuid 2, 5 rounds, 31.1 min): score table, on-chain weights [(2, 65535)], model incentive 1.0; caption "local subtensor chain, mainnet state replayed; testnet deployment next".
+8. market 109-138: buyers one at a time; whip into the real Preflight site and Telegram page; "about 2,000" calls; paper: Pro $29, the planned alert, half of revenue burned.
+9. end 138-145.5: the Preflight mark draws, "Preflight Forecast" wipes in, repo URL, "Built by Adwait Keshari".
 
 BANNED: invented numbers or UI; floating cards standing in for a scene; three cards in a row; glow, particles, gradients; titles that drift; the logo before the end card; text under 28 px.

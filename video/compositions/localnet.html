@@ -5,43 +5,76 @@
     @font-face { font-family: "Instrument Serif"; src: url("assets/fonts/InstrumentSerif-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
     #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; font-family: "Geist", sans-serif; color: #fff; }
     #root p { margin: 0; }
-    .mono { font-family: "Geist Mono", monospace; }
     .serif { font-family: "Instrument Serif", serif; font-style: italic; font-weight: 400; letter-spacing: -0.01em; color: #9db0ff; }
-    #ln-title { position: absolute; left: 144px; top: 120px; font-weight: 300; font-size: 110px; line-height: 1; letter-spacing: -0.045em; white-space: nowrap; }
-    #ln-title .serif { font-size: 122px; }
-    #ln-card { position: absolute; left: 144px; top: 300px; width: 1100px; padding: 34px 40px; border-radius: 20px; background: #111215; box-shadow: 0 0 0 1px rgba(255,255,255,.08); }
-    #ln-card p { display: flex; justify-content: space-between; font-size: 32px; line-height: 64px; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,.06); }
-    #ln-card p:last-child { border-bottom: 0; }
-    #ln-card .k { color: rgba(255,255,255,.62); }
-    #ln-card .v { color: #fff; font-weight: 500; }
-    #ln-tag { position: absolute; left: 1300px; top: 316px; width: 476px; padding: 22px 26px; border-radius: 16px; background: rgba(124,147,255,.10); box-shadow: inset 0 0 0 2px rgba(124,147,255,.35); font-size: 28px; line-height: 38px; color: #a9b8ff; }
-    #ln-tag b { display: block; font-family: "Geist Mono", monospace; font-weight: 500; letter-spacing: 0.04em; margin-bottom: 6px; }
-    #ln-next { position: absolute; left: 144px; top: 860px; font-size: 44px; line-height: 54px; letter-spacing: -0.02em; white-space: nowrap; }
-    #ln-next .m { color: rgba(255,255,255,.62); }
+    #ln-title { position: absolute; left: 96px; top: 70px; font-weight: 300; font-size: 96px; line-height: 1; letter-spacing: -0.045em; white-space: nowrap; }
+    #ln-title .serif { font-size: 108px; }
+    #ln-cap { position: absolute; left: 100px; top: 182px; font-size: 34px; line-height: 44px; letter-spacing: -0.01em; white-space: nowrap; color: rgba(255,255,255,.62); }
+    #ln-win { position: absolute; left: 96px; top: 262px; width: 1728px; height: 640px; border-radius: 20px; background: #111215;
+      box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 40px 100px -30px rgba(0,0,0,.6); overflow: hidden; }
+    #ln-bar { position: absolute; left: 0; top: 0; right: 0; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 28px; border-bottom: 1px solid rgba(255,255,255,.06); }
+    #ln-bar i { width: 14px; height: 14px; border-radius: 50%; background: rgba(255,255,255,.14); }
+    #ln-bar span { margin-left: 18px; font-family: "Geist Mono", monospace; font-size: 28px; color: rgba(255,255,255,.5); }
+    #ln-body { position: absolute; left: 36px; right: 36px; top: 76px; }
+    .ln, #ln-cmd { font-family: "Geist Mono", monospace; font-size: 28px; line-height: 40px; white-space: pre; color: #c9cfdf; }
+    #ln-cmd { color: #fff; }
+    #ln-cmd .pr { color: #7c93ff; }
+    .ln.h { color: rgba(255,255,255,.5); }
+    .ln .nm, .ln .wt { position: relative; }
+    #ln-hl { position: absolute; left: -12px; width: calc(100% + 24px); height: 40px; border-radius: 8px; background: rgba(86,214,138,.14); }
+    #ln-facts { position: absolute; left: 100px; top: 938px; font-size: 32px; line-height: 44px; letter-spacing: -0.01em; white-space: nowrap; }
+    #ln-facts .d { color: rgba(255,255,255,.35); margin: 0 14px; }
+    #ln-facts .m { color: rgba(255,255,255,.62); }
   </style>
-  <!-- PLACEHOLDER SCENE. Fill each .v from docs/LOCALNET_RUN.md once the localnet run is written up,
-       then remove #ln-tag. Do not put numbers here that are not in that file. -->
-  <div id="root" data-composition-id="localnet" data-width="1920" data-height="1080" data-duration="7.0">
-    <p id="ln-title" class="clip" data-start="0" data-duration="7.0" data-track-index="1">On a real <span class="serif">chain</span></p>
-    <div id="ln-card" class="clip mono" data-start="0" data-duration="7.0" data-track-index="2">
-      <p><span class="k">chain</span><span class="v" id="ln-v-chain">local subtensor</span></p>
-      <p><span class="k">blocks</span><span class="v" id="ln-v-blocks">—</span></p>
-      <p><span class="k">sealed commitments admitted</span><span class="v" id="ln-v-commits">—</span></p>
-      <p><span class="k">reveals decrypted</span><span class="v" id="ln-v-reveals">—</span></p>
-      <p><span class="k">set_weights on chain</span><span class="v" id="ln-v-weights">—</span></p>
+  <!-- Every line below is copied from docs/LOCALNET_RUN.md ("Real output"), the run of 15 December 2026. -->
+  <div id="root" data-composition-id="localnet" data-width="1920" data-height="1080" data-duration="10.0">
+    <p id="ln-title" class="clip" data-start="0" data-duration="10.0" data-track-index="1">On a real <span class="serif">chain</span></p>
+    <p id="ln-cap" class="clip" data-start="0" data-duration="10.0" data-track-index="2">local subtensor chain, mainnet state replayed; testnet deployment next</p>
+    <div id="ln-win" class="clip" data-start="0" data-duration="10.0" data-track-index="3">
+      <div id="ln-bar"><i></i><i></i><i></i><span>localnet · netuid 2 · 5 committed rounds</span></div>
+      <div id="ln-body">
+        <div id="ln-hl"></div>
+        <p id="ln-cmd"><span class="pr">$</span> <span id="ln-typed"></span></p>
+        <p class="ln h"> uid  miner             skill      se   cov rnds pool  weight  status</p>
+        <p class="ln" id="ln-r-model">   2  <span class="nm">model</span>           +0.6668  0.0485  1.00    5    -  <span class="wt">1.0000</span>  ELIGIBLE</p>
+        <p class="ln" id="ln-r-persistence">   3  <span class="nm">persistence</span>     -0.1283  0.0935  1.00    5    -  <span class="wt">0.0000</span>  S -0.1283 &lt;= 0.0935</p>
+        <p class="ln" id="ln-r-copier">   4  <span class="nm">copier</span>          -0.6321  0.1747  0.56    5    -  <span class="wt">0.0000</span>  coverage 0.56; S -0.6321 &lt;= 0.1747</p>
+        <p class="ln" id="ln-r-lazy">   5  <span class="nm">lazy</span>            -0.9194  0.0043  0.09    5    -  <span class="wt">0.0000</span>  coverage 0.09; S -0.9194 &lt;= 0.0050</p>
+        <p class="ln" id="ln-r-replayer">   6  <span class="nm">replayer</span>        -1.0000  0.0000  0.00    5    -  <span class="wt">0.0000</span>  coverage 0.00; S -1.0000 &lt;= 0.0050</p>
+        <p class="ln">&nbsp;</p>
+        <p class="ln" id="ln-w">on-chain weights of validator uid 1: [(2, 65535)]</p>
+        <p class="ln" id="ln-i">uid  2 model        incentive 1.000000 emission 41.000228800β</p>
+        <p class="ln" id="ln-v">verdict: pass (model incentive 1.0000, others max 0.0000)</p>
+        <p class="ln" id="ln-d">done in 31.1 min</p>
+      </div>
     </div>
-    <div id="ln-tag" class="clip" data-start="0" data-duration="7.0" data-track-index="3"><b>PLACEHOLDER</b>Numbers fill in from docs/LOCALNET_RUN.md when the localnet run is written up</div>
-    <p id="ln-next" class="clip" data-start="0" data-duration="7.0" data-track-index="4">Then <span class="serif" style="font-size:52px">testnet</span> <span class="m">· runbook in docs/TESTNET.md</span></p>
+    <p id="ln-facts" class="clip" data-start="0" data-duration="10.0" data-track-index="4">20 of 20 sealed payloads opened<span class="d">·</span>replayer rejected (S6) in all 5 rounds<span class="d">·</span><span class="m">weights by commit-reveal</span></p>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
     const blurIn = { opacity: 0, filter: "blur(8px)" };
     const sharp = { opacity: 1, filter: "blur(0px)", duration: 0.22, ease: "power2.out" };
-    tl.fromTo("#ln-title", blurIn, sharp, 0.2);
-    tl.fromTo("#ln-card", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.7, ease: "expo.out" }, 2.3);
-    tl.fromTo("#ln-card p", { opacity: 0 }, { opacity: 1, duration: 0.2, stagger: 0.12 }, 2.5);
-    tl.fromTo("#ln-tag", blurIn, sharp, 2.8);
-    tl.fromTo("#ln-next", blurIn, sharp, 4.85);
+    const CMD = "uv run python scripts/localnet_e2e.py";
+    const typed = document.getElementById("ln-typed");
+    const lines = Array.from(document.querySelectorAll("#ln-body .ln"));
+    gsap.set("#ln-hl", { y: 2 * 40 });
+
+    tl.fromTo("#ln-title", blurIn, sharp, 0.1);
+    tl.fromTo("#ln-win", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power1.out" }, 0.4);
+    const typer = { n: 0 };
+    tl.fromTo(typer, { n: 0 }, { n: CMD.length, duration: 1.0, ease: "none", onUpdate: () => { typed.textContent = CMD.slice(0, Math.round(typer.n)); } }, 0.6);
+    tl.set(lines, { opacity: 0 }, 0);
+    tl.set("#ln-hl", { opacity: 0 }, 0);
+
+    // The score table from the validator's store, then the chain's own answer
+    tl.to(lines.slice(0, 6), { opacity: 1, duration: 0.01, stagger: 0.1 }, 1.8);
+    tl.fromTo("#ln-cap", blurIn, sharp, 2.0);
+    tl.to("#ln-hl", { opacity: 1, duration: 0.3 }, 2.7);
+    tl.to(["#ln-r-model .nm", "#ln-r-model .wt"], { color: "#56d68a", duration: 0.25 }, 2.7);
+    ["persistence", "copier", "lazy", "replayer"].forEach((m, i) =>
+      tl.to(["#ln-r-" + m + " .nm", "#ln-r-" + m + " .wt"], { color: "#ff8a4c", duration: 0.2 }, 3.3 + i * 0.25));
+    tl.to(lines.slice(6), { opacity: 1, duration: 0.01, stagger: 0.45 }, 4.6);
+    tl.to("#ln-v", { color: "#56d68a", duration: 0.3 }, 6.4);
+    tl.fromTo("#ln-facts", blurIn, sharp, 5.7);
     window.__timelines["localnet"] = tl;
   </script>
 </template>
