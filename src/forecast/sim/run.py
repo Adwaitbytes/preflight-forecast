@@ -98,12 +98,16 @@ def run(
     synthetic_days: float = 18.0,
     warmup_days: float = 4.0,
     max_rounds: int | None = None,
+    without_informed: bool = False,
     progress: Callable[[str], None] | None = None,
 ) -> SimResult:
     say: Callable[[str], None] = progress or _quiet
     world, lo, hi, source_name = build_world(data_dir, synthetic, synthetic_days)
     base = load_registry(registry_path).registry
-    genesis = lo + round(warmup_days * 7_200)
+    # Cutoffs fall halfway between the 900-block snapshots, so a miner committing LEAD
+    # blocks early sees the same cached state as the validator at the cutoff, as it would
+    # on a live chain, where the gap is a few minutes rather than a snapshot.
+    genesis = lo + round(warmup_days * 7_200) + 450
     loaded = sim_registry(base, genesis, history_days=warmup_days)
     registry = loaded.registry
     schedule = registry.schedule
@@ -123,6 +127,7 @@ def run(
     sybil_coldkey = fake_hotkey("sybil-ck")
     specs: list[tuple[str, str, str]] = [
         ("informed", "honest, has a real edge", fake_hotkey("ck", "informed")),
+        ("informed-b", "honest, a smaller edge", fake_hotkey("ck", "informed-b")),
         ("trend", "honest, reference model", fake_hotkey("ck", "trend")),
         ("persistence", "copies the baseline", fake_hotkey("ck", "persistence")),
         ("lazy", "point guess, skips prunes", fake_hotkey("ck", "lazy")),
@@ -133,6 +138,9 @@ def run(
         ("sybil-3", "sybil variant", sybil_coldkey),
         ("late", "commits after cutoff", fake_hotkey("ck", "late")),
     ]
+    if without_informed:
+        # Nobody has an edge: the copiers have nothing worth copying either.
+        specs = [s for s in specs if not s[0].startswith("informed") and s[0] not in ("lag-copier", "replayer")]
     actors = [owner, validator_actor] + [
         Actor(name, role, fake_hotkey("hk", name), ck, uid)
         for uid, (name, role, ck) in enumerate(specs, start=2)
@@ -148,6 +156,8 @@ def run(
         match actor.name:
             case "informed":
                 return Informed(registry, seed=11)
+            case "informed-b":
+                return Informed(registry, seed=12, noise=0.9)
             case "trend" | "late":
                 return Trend()
             case "persistence" | "replayer":

@@ -33,7 +33,9 @@ def summary(result: SimResult) -> list[str]:
         counts = result.outcomes.get(actor.hotkey, {})
         shown = ", ".join(f"{status} x{n}" for status, n in sorted(counts.items())) or "nothing committed"
         lines.append(f"  {actor.name:<12} {actor.role:<26} {shown}")
-    lines += ["", *format_table(result.table, labels)]
+    non_miners = frozenset(a.uid for a in result.actors[:2])
+    lines += ["", *format_table(result.table, labels, hide=non_miners)]
+    lines.append("(owner uid 0 and validator uid 1 never commit; their rows are hidden)")
     lines.append(f"weights set {result.weights_set} times through the host (commit-reveal on)")
     same = result.replay_sha256 == result.table.sha256
     lines.append(
@@ -49,6 +51,11 @@ def main() -> int:
     parser.add_argument("--registry", type=Path, default=ROOT / "registry" / "testnet.json")
     parser.add_argument("--synthetic", action="store_true", help="ignore the cache, use a synthetic world")
     parser.add_argument("--rounds", type=int, default=None, help="stop after this many rounds")
+    parser.add_argument(
+        "--without-informed",
+        action="store_true",
+        help="drop every miner with an edge, to show the owner burning the emission",
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help="log every miner and round")
     args = parser.parse_args()
     logging.basicConfig(
@@ -61,6 +68,7 @@ def main() -> int:
         data_dir=args.data,
         synthetic=args.synthetic,
         max_rounds=args.rounds,
+        without_informed=args.without_informed,
         progress=(lambda line: print(line, file=sys.stderr)) if args.verbose else None,
     )
     print("\n".join(summary(result)))

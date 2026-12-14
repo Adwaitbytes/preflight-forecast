@@ -16,7 +16,6 @@ second validator, files the same rounds and sets the same weights.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -298,23 +297,31 @@ class Validator:
         return report
 
 
-def format_table(table: ScoreTable, labels: dict[str, str] | None = None) -> list[str]:
-    """The score table as aligned text, one miner per line, highest weight first."""
+def format_table(
+    table: ScoreTable, labels: dict[str, str] | None = None, hide: frozenset[int] = frozenset()
+) -> list[str]:
+    """The score table as aligned text, highest weight first. `pool` names the pooling
+    component (its lowest uid) for miners that share one; `hide` drops rows such as the
+    owner's and the validators', which never commit."""
     names = labels or {}
+    sizes: dict[int, int] = {}
+    for m in table.miners:
+        sizes[m.component] = sizes.get(m.component, 0) + 1
     lines = [
         f"window ending round {table.window_end}; baselines "
         + ", ".join(f"{k}={v}" for k, v in sorted(table.baselines.items())),
-        f"{'uid':>4} {'miner':<22} {'skill':>8} {'se':>7} {'cov':>5} {'rnds':>4} {'weight':>7}  status",
+        f"{'uid':>4}  {'miner':<14} {'skill':>8} {'se':>7} {'cov':>5} {'rnds':>4} {'pool':>4} {'weight':>7}  status",
     ]
-    rows: Sequence[Any] = sorted(table.miners, key=lambda m: (-m.weight, -m.skill, m.uid))
+    rows = sorted((m for m in table.miners if m.uid not in hide), key=lambda m: (-m.weight, -m.skill, m.uid))
     for m in rows:
         se = f"{m.se:.4f}" if m.se != float("inf") else "inf"
+        pool = str(m.component) if sizes[m.component] > 1 else "-"
         status = "ELIGIBLE" if m.eligible else (m.reason or "-")
         lines.append(
-            f"{m.uid:>4} {names.get(m.hotkey, m.hotkey[:12]):<22} {m.skill:>+8.4f} {se:>7} "
-            f"{m.coverage:>5.2f} {m.rounds:>4} {m.weight:>7.4f}  {status}"
+            f"{m.uid:>4}  {names.get(m.hotkey, m.hotkey[:12]):<14} {m.skill:>+8.4f} {se:>7} "
+            f"{m.coverage:>5.2f} {m.rounds:>4} {pool:>4} {m.weight:>7.4f}  {status}"
         )
     if table.burned and table.owner_uid is not None:
-        lines.append(f"owner uid {table.owner_uid} receives weight 1.0 and burns it (section 4.8)")
+        lines.append(f"no miner is eligible: owner uid {table.owner_uid} gets weight 1.0 and burns it (section 4.8)")
     lines.append(f"score table sha256 {table.sha256}")
     return lines
