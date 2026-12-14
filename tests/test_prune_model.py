@@ -68,3 +68,37 @@ def test_features_read_the_pruning_position_and_pressure() -> None:
     assert named["incentive_change_1d"] == pytest.approx(1.0)
     assert named["log_burn"] == pytest.approx(math.log(2 + 1e-6))
     assert features(view, Instance("prune", "k", 1, uid=2, hotkey="someone else"), 20 * day, day) is None
+
+
+def backtest_like(seed: int = 52, n: int = 1_000) -> tuple[list[list[float]], list[bool]]:
+    """The prune panel's shape: 3.5% positives, an incentive that is zero on half the
+    seats and log-normal with sigma 4 on the rest, and staleness with rare outliers."""
+    rng = random.Random(seed)
+    rows: list[list[float]] = []
+    labels: list[bool] = []
+    for _ in range(n):
+        position = float(rng.randrange(8))
+        regs = rng.expovariate(1 / 6)
+        idle = rng.random() < 0.5
+        incentive = 0.0 if idle else math.exp(rng.gauss(-8, 4))
+        stale = rng.expovariate(0.5) if rng.random() < 0.97 else rng.uniform(40, 400)
+        burn = math.log(0.0005 if rng.random() < 0.7 else rng.uniform(0.05, 2))
+        z = -10 - 0.6 * position + 0.3 * regs + 4 * idle + 0.02 * stale - 0.2 * burn
+        rows.append([position, math.log1p(regs), incentive, stale, burn, float(idle)])
+        labels.append(rng.random() < 1 / (1 + math.exp(-z)))
+    return rows, labels
+
+
+# sklearn 1.x LogisticRegression(C=1.0, solver="lbfgs", tol=1e-12, max_iter=10_000) on the
+# same rows, standardised with the population standard deviation: intercept, then weights.
+SKLEARN = (
+    -6.797275950332789, -0.8856884866591753, 2.5210715400445403, -0.042674537479787236,
+    1.0126418713514211, -0.39521713252271823, 1.4365640143049405,
+)
+
+
+def test_logistic_matches_sklearn_where_undamped_newton_diverges() -> None:
+    rows, labels = backtest_like()
+    assert sum(labels) == 35
+    model = fit_logistic(rows, labels, l2=1.0)
+    assert model.weights == pytest.approx(SKLEARN, abs=1e-4)

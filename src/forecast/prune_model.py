@@ -116,11 +116,30 @@ def solve_linear(matrix: list[list[float]], vector: list[float]) -> list[float]:
     return out
 
 
+def _objective(xs: Sequence[Sequence[float]], ys: Sequence[float], w: Sequence[float], l2: float) -> float:
+    """The penalised negative log-likelihood Newton minimises (intercept not penalised)."""
+    terms: list[float] = []
+    for x, y in zip(xs, ys, strict=True):
+        z = math.fsum(wi * xi for wi, xi in zip(w, x, strict=True))
+        # log(1 + e^z) - y z, without overflow on either side
+        softplus = z + math.log1p(math.exp(-z)) if z > 0 else math.log1p(math.exp(z))
+        terms.append(softplus - y * z)
+    total = math.fsum(terms)
+    return total + 0.5 * l2 * math.fsum(wi * wi for wi in w[1:])
+
+
 def fit_logistic(
-    rows: Sequence[Sequence[float]], labels: Sequence[bool], *, l2: float = 1.0, iterations: int = 8
+    rows: Sequence[Sequence[float]],
+    labels: Sequence[bool],
+    *,
+    l2: float = 1.0,
+    iterations: int = 100,
+    tolerance: float = 1e-10,
 ) -> Logistic:
     """Maximum a posteriori logistic regression on standardised features (the intercept is
-    not penalised). Newton's method converges in a handful of steps at this size."""
+    not penalised), by damped Newton: each step is halved until the penalised
+    log-likelihood improves. Undamped steps overshoot on real chain features (rare
+    positives, heavy tails) and diverge within two iterations."""
     if not rows or len(rows) != len(labels):
         raise ValueError("need as many labels as rows, and at least one")
     d = len(rows[0])
@@ -134,6 +153,7 @@ def fit_logistic(
     w = [0.0] * (d + 1)
     rate = sum(ys) / n
     w[0] = math.log(max(rate, 1e-4) / max(1 - rate, 1e-4))
+    current = _objective(xs, ys, w, l2)
     for _ in range(iterations):
         grad = [0.0] * (d + 1)
         hess = [[0.0] * (d + 1) for _ in range(d + 1)]
@@ -155,7 +175,18 @@ def fit_logistic(
                 grad[i] += l2 * w[i]
                 hess[i][i] += l2
         step = solve_linear(hess, grad)
-        w = [wi - si for wi, si in zip(w, step, strict=True)]
-        if max(abs(s) for s in step) < 1e-6:
+        # Backtracking: halve the Newton step until the objective does not get worse.
+        scale = 1.0
+        while True:
+            trial = [wi - scale * si for wi, si in zip(w, step, strict=True)]
+            value = _objective(xs, ys, trial, l2)
+            if value <= current or scale < 1e-10:
+                break
+            scale *= 0.5
+        if value > current:
+            break  # no descent along the Newton direction: at the optimum to precision
+        improvement = current - value
+        w, current = trial, value
+        if max(abs(scale * si) for si in step) < 1e-9 or improvement <= tolerance * max(1.0, abs(current)):
             break
     return Logistic(weights=tuple(w), means=tuple(means), scales=tuple(scales))
