@@ -79,9 +79,10 @@ The full specification is [docs/MECHANISM.md](docs/MECHANISM.md). The short vers
 - **Pay only for what the chain cannot compute yet.** Baseline B1 is persistence (quantiles) or the trailing prune rate for the instance's rank bucket (probabilities). Baseline B2 is the lagged median of last round's revealed forecasts. Each window uses whichever was stronger, so copying anything public scores about zero.
 - **Proper scores.** Brier and pinball are strictly proper per instance, and the ratio-of-sums skill is a positive affine transform of each loss, so reporting your true belief is optimal.
 - **Abstaining costs.** A missing slot scores twice the baseline loss, so a miner cannot cherry-pick easy instances.
-- **Eligibility.** At least `N_MIN` resolution rounds, coverage of at least 0.8, and skill above `max(0.005, 1.0 x SE)`, where SE is the standard error over rounds.
+- **Eligibility.** At least `N_MIN` resolution rounds with a 1-day family (3 on testnet, 5 in production), coverage of at least 0.8, and skill above `max(0.005, 1.0 x SE)`, where SE is the standard error over rounds.
 - **Weights.** `w_i ∝ exp(BETA x S_i)` over eligible miners, with BETA = 15 on a 7-day window as the backtest recommends: a real 0.19 skill gap gives about a 17x weight ratio, while one standard deviation of noise moves weights only about 1.25x (REPORT.md, answer (d)).
-- **Families** (`registry/testnet.json`, `registry/v1.json`): 7-day prune risk (weight 0.6), 1-day prune risk (0.3), 1-day burn quantiles (0.1); pay per seat is disabled, as the backtest advises.
+- **Families** (`registry/testnet.json`, `registry/v1.json`): 7-day prune risk (weight 0.6), 1-day prune risk (0.3), 1-day burn quantiles (0.1); pay per seat is disabled, as the backtest advises. Prune instances are the 8 UIDs nearest the prune line on each of the 10 full subnets with the most pool TAO, so a round has at most 160 probability slots, not every UID on the network.
+- **Window.** 7 days in both registries: 28 rounds of 1,800 blocks on testnet, 7 rounds of 7,200 blocks in production.
 - **Determinism.** Every sum runs in a fixed order through `math.fsum`, so two honest validators produce the same score table bit for bit. Each validator commits the table's SHA-256 on chain as an audit trail.
 
 ### Anti-gaming
@@ -124,7 +125,7 @@ Other findings from the same report:
 
 ### End-to-end simulation
 
-`scripts/simulate.py` runs the real miner and validator code against a fake host chain and drand beacon, replaying the backtest's 41-day mainnet panels (`backtest/data/*_panel.parquet`, read only) on the testnet schedule. The honest miner, `model`, runs the shipped reference strategy: a logistic prune-risk model on chain features, after the backtest's best model, fitted on its own trailing history. Every attacker in the table above runs alongside it. Output of `uv run python scripts/simulate.py` on 15 December 2026, abridged:
+`scripts/simulate.py` runs the real miner and validator code against a fake host chain and drand beacon, replaying the backtest's 41-day mainnet panels (`backtest/data/*_panel.parquet`, read only) on the testnet schedule. The honest miner, `model`, runs the shipped reference strategy: a logistic prune-risk model on chain features, after the backtest's best model, fitted on its own trailing history. Every attacker in the table above runs alongside it. Output of `uv run python scripts/simulate.py` on 15 December 2026 (rounds 1 to 112, 86.9 s), with the per-actor admission summary left out:
 
 ```
 window ending round 117; baselines burn_avg_1d=B1, prune_1d=B1, prune_7d=B2
@@ -138,6 +139,7 @@ window ending round 117; baselines burn_avg_1d=B1, prune_1d=B1, prune_7d=B2
    4  lazy            -0.9268  0.0055  0.05   27    -  0.0000  coverage 0.05; S -0.9268 <= 0.0055
    6  replayer        -1.0000  0.0000  0.00   27    -  0.0000  coverage 0.00; S -1.0000 <= 0.0050
   10  late            -1.0000  0.0000  0.00   27    -  0.0000  coverage 0.00; S -1.0000 <= 0.0050
+score table sha256 dd77cac85363c4e9f0375bfb839fc7902c1689508dab46fdaabd21e6dd077642
 
 skill per family (ratio of summed losses against the baseline):
   model        burn_avg_1d -0.116  prune_1d +0.035  prune_7d +0.371
@@ -153,7 +155,7 @@ weights set 29 times through the host (commit-reveal on)
 a second validator replaying from an empty store got the same table, bit for bit
 ```
 
-The reference model beats the baseline on real data, almost all of it on 7-day prune risk (+0.37), and takes all the weight. Every copier, sybil, replayer and lazy miner ends at weight 0, and a second validator rebuilt from an empty store reached the identical table. The baseline copier lands slightly below zero because the 7-day baseline that window is B2, the lagged consensus, which no miner can submit: round r-1 only opens at the cutoff of round r. With `--no-skill` (no model miner) nobody passes the gate and the owner UID receives all the weight to burn.
+The reference model beats the baseline on real data, almost all of it on 7-day prune risk (+0.37), and takes all the weight. Every copier, sybil, replayer and lazy miner ends at weight 0, and a second validator rebuilt from an empty store reached the identical table. The baseline copier lands slightly below zero because the 7-day baseline that window is B2, the lagged consensus, which no miner can submit: round r-1 only opens at the cutoff of round r. With `--no-skill` (no model miner or copiers of it) nobody passes the gate and the owner UID receives all the weight to burn; the best remaining miner is `persistence` at -0.0035. On the seeded `--synthetic` world the reference model does not beat the baseline either (prune_7d -0.401), so the owner burns there too: the replay on real mainnet state is the result that counts.
 
 ## Quick start
 
@@ -184,7 +186,7 @@ uv run python scripts/simulate.py --no-skill    # no model miner: the owner burn
 
 The backtest data in `backtest/data/` is not in git because of its size. Without it, the simulator falls back to the synthetic world.
 
-**Miner and validator dry runs.** Both read the live chain, print what they would send and submit nothing. No wallet is needed. Historical source reads go through the public archive, which meters them, so a first run can take several minutes; `--source-cache <file>` keeps those reads on disk.
+**Miner and validator dry runs.** Both read the live chain, print what they would send and submit nothing. No wallet is needed. Historical source reads go through the public archive, which meters them, so a first run can take several minutes; those reads are kept on disk in `source_cache.sqlite` (`--source-cache <file>` moves it).
 
 ```sh
 uv run python neurons/miner.py --netuid <NETUID> --hotkey-ss58 <HOTKEY_SS58> --dry-run
@@ -237,14 +239,16 @@ docs/             MECHANISM.md, TESTNET.md, PITCH.md, SUBMISSION.md, JUDGING.md
 
 ## Status and what is next
 
-Working today: the full miner and validator, sealing, admission, scoring, weights, the simulator and the backtest. All of it was written in this repo during the hackathon.
+Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 354 tests pass, and ruff and strict pyright are clean.
 
 Not done yet, stated plainly:
 
-- **Coverage.** Each prune slot is one UID. The v1 payload holds up to 150 probability slots in one field, so prune instances are the UIDs closest to the prune line on the largest full subnets, not every UID on the network. Covering more means splitting the payload across the 3 commitment fields the chain allows.
-- **A stronger reference miner.** The shipped model is a logistic regression on 12 features, the light version of the backtest's gradient boosting. It earns +0.22 in the replay; the backtest's gradient boosting suggests a dedicated miner can do much better.
-- **No live dry run yet.** The public archive refused the reference miner's historical reads (`budget_exhausted`) while the backtest was fetching from the same address. The reads are cached on disk and retried with backoff, but a first live run needs either budget or a private archive node.
 - **Testnet netuid**, live evidence and the demo video.
+- **No live dry run yet.** The public archive refused the reference miner's historical reads (`budget_exhausted`) while the backtest was fetching from the same address. The reads are cached on disk and retried with backoff, but a first live run needs either budget or a private archive node.
+- **Coverage.** Each prune slot is one UID. The shipped registries draw at most 160 probability slots and 8 quantile slots a round (a 495-byte payload in one 960-byte field), so prune instances are the UIDs nearest the prune line on the largest full subnets, not every UID on the network. Covering more means a larger field budget or splitting the payload across the 3 commitment fields the chain allows.
+- **A stronger reference miner.** The shipped model is a logistic regression on 12 features, the light version of the backtest's gradient boosting. It earns +0.22 in the replay; the backtest's gradient boosting suggests a dedicated miner can do much better.
+- **Planned, not built.** Preflight's next-epoch projection inside the baseline (MECHANISM.md 4.2); the `probation_1d` burn-in family (MECHANISM.md 2.2); a calibrated manipulation bound (both registries set `e_round_tao` to 0, so it admits every instance until mainnet).
+- **The 7-day backtest** rests on about one to two independent test weeks and needs revalidating on a longer window.
 
 ## Roadmap to mainnet
 
@@ -265,7 +269,7 @@ Not done yet, stated plainly:
 
 - **Distribution.** Preflight's existing site, API, MCP server and Telegram bot are the planned channel for selling forecasts, and its integration traffic is the evidence of demand. Those channels are not part of the code submitted here.
 - **Tooling.** The backtest scripts were run from Preflight's Python environment because it already had pandas and scikit-learn installed. They import nothing from Preflight.
-- **Ideas.** The mechanism spec refers to Preflight's next-epoch projection as the kind of computable quantity that belongs in the free baseline, not in what miners are paid for.
+- **Ideas.** The mechanism spec refers to Preflight's next-epoch projection as the kind of computable quantity that belongs in the free baseline, not in what miners are paid for. Using it in the baseline is planned; no code here calls it.
 
 ## Licence
 

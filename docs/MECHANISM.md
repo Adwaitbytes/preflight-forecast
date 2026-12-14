@@ -3,11 +3,11 @@
 Version 1.0, 15 December 2026. Author: Adwait Keshari.
 Track 1 ("Build a Subnet"), 2026 Bittensor Global Hackathon.
 
-Preflight Forecast is a Bittensor subnet where miners forecast future Bittensor network quantities, such as next week's pay per seat on a subnet, tomorrow's registration burn, or the chance a UID is pruned within 7 days. Validators score each forecast against public chain state once its horizon has passed. Miners never serve an axon and validators never query one. Everything goes through the chain. Forecasts are sealed with drand timelock encryption inside on-chain commitments. Validators decrypt them after the cutoff, read the truth from an archive node, and set weights with commit-reveal.
+Preflight Forecast is a Bittensor subnet where miners forecast future Bittensor network quantities: the chance a UID is pruned within 1 or 7 days, and tomorrow's average registration burn on a subnet. Validators score each forecast against public chain state once its horizon has passed. Miners never serve an axon and validators never query one. Everything goes through the chain. Forecasts are sealed with drand timelock encryption inside on-chain commitments. Validators decrypt them after the cutoff, read the truth from an archive node, and set weights with commit-reveal.
 
 The design has five load-bearing ideas:
 
-1. **Pay only for information the chain cannot compute yet.** The baseline already contains everything a validator could compute alone: the current state, its persistence, and Preflight's exact next-epoch projection. A miner earns only for skill above that baseline.
+1. **Pay only for information the chain cannot compute yet.** The baseline already contains what a validator can compute alone: the current state and its persistence, or the trailing prune rate for a UID's position. A miner earns only for skill above that baseline. (Folding Preflight's next-epoch projection into the baseline is planned, not built; section 4.2.)
 2. **Seal with timelock, not hash-and-reveal.** The chain and drand open the forecast. A miner never has to reveal it, so nobody can withhold a reveal.
 3. **Bind every payload to its hotkey and round.** A copied ciphertext opens to someone else's name and scores nothing.
 4. **Use one deterministic function of public data.** Validators read the same blocks and the same drand rounds, apply the same formulas and get the same weights.
@@ -85,7 +85,7 @@ Commitments are the only channel this design needs. Miners need a registered hot
 
 ## 1. Why this needs competing miners
 
-Preflight already computes the next epoch exactly: it matched 256 of 256 seats on SN19. The next epoch is a pure function of the current state (weights, stakes, bonds, hyperparameters). **This subnet never asks miners for that.** Any quantity a validator can compute from state at the cutoff block is part of the baseline, so recomputing it earns a skill of zero by construction (section 4.3).
+Preflight already computes the next epoch exactly: it matched 256 of 256 seats on SN19. The next epoch is a pure function of the current state (weights, stakes, bonds, hyperparameters). **This subnet never asks miners for that.** The intent is that any quantity a validator can compute from state at the cutoff block belongs in the baseline, so recomputing it earns a skill of zero (section 4.3). The shipped baselines are persistence and trailing rates; adding the next-epoch projection to them is planned (section 4.2).
 
 What a single validator cannot compute is a quantity several tempos ahead. That depends on thousands of independent agents who have not acted yet:
 
@@ -101,7 +101,7 @@ Forecasting these well takes models, data collection and judgment. Different min
 
 A target family enters the registry only if all five rules hold. The parallel backtest checks rules A1 and A3.
 
-- **A1, not computable.** The horizon is at least 2 tempos, and on historical data the frozen-state projection (persistence plus Preflight's deterministic epoch projection) leaves material uncertainty: its CRPS is at least 20% of the CRPS of climatology. If the frozen projection already explains nearly everything, there is nothing to pay miners for.
+- **A1, not computable.** The horizon is at least 2 tempos, and on historical data the frozen-state projection (persistence today; Preflight's deterministic epoch projection is planned) leaves material uncertainty: its CRPS is at least 20% of the CRPS of climatology. If the frozen projection already explains nearly everything, there is nothing to pay miners for.
 - **A2, resolvable.** Ground truth is a deterministic read of public chain state at a block number fixed in advance.
 - **A3, costly to manipulate.** The bound in section 5.9 holds.
 - **A4, demanded.** The target answers a question Preflight users already ask, such as "should I mine this subnet?", "when should I register?" or "is my UID at risk?".
@@ -124,44 +124,40 @@ C_r = G + r * DELTA
 `G` is a genesis block fixed in the registry, and `DELTA` is the round length (production: 7,200 blocks, about 24 h; testnet demo: 1,800 blocks, about 6 h).
 
 - `t_C(r)` is the timestamp of host block `C_r`, read from the Timestamp pallet (`client.timestamp(block)`).
-- The **instance set** of round `r` is fixed at host block `O_r = C_{r-1}`, the opening of the window, so miners know exactly what to forecast for the whole window. For example, "the 10 non-immune UIDs with the lowest pruning score on SN19 at `O_r`".
+- The **instance set** of round `r` is fixed at host block `O_r = C_{r-1}`, the opening of the window, so miners know exactly what to forecast for the whole window. For example, for `prune_7d`: "on the 10 full subnets with the most pool TAO at `O_r`, the 8 UIDs a new registration would replace first".
 - **Information cutoff.** A forecast in round `r` may use anything observed before `t_C(r)`.
 - **Resolution.** An instance with horizon `h` seconds resolves at the first source block whose timestamp is at least `t_C(r) + h`. That block, `T`, is found by binary search over source block timestamps, which is deterministic. On mainnet this is about `C_r + h / 12`.
 - **Finality.** Validators read truth only after `T + 32` blocks are finalized.
 
 ### 2.2 Target registry
 
-The registry is a versioned JSON file in the repo (`registry/v1.json`). Its SHA-256 is published by the owner hotkey as a plaintext `Sha256` commitment field on the subnet, so every miner and validator can confirm they use the same file. Each entry looks like this:
+The registry is a versioned JSON file in the repo: `registry/v1.json` for production and `registry/testnet.json` for the testnet demo. Its SHA-256 over the exact file bytes is published by the owner hotkey as a plaintext `Sha256` commitment field on the subnet, so every miner and validator can confirm they use the same file. The same hash is folded into every payload's bind tag (section 3.3). Each family entry looks like this (from `registry/v1.json`):
 
 ```json
-{
-  "id": "pay_per_seat_7d",
-  "kind": "quantile",
-  "family_size": 8,
-  "instances": "top 8 subnets by miner emission at O_r, excluding the host netuid",
-  "quantity": "median over miner UIDs of alpha incentive per UID over the 7,200 source blocks ending at T, in TAO at the T spot price",
-  "transform": "log",
-  "horizon_s": 604800,
-  "baseline": "persistence_quantiles",
-  "weight": 0.4
-}
+{"id": "prune_7d", "family": "prune", "enabled": true, "weight": 0.6, "horizon_s": 604800, "transform": "identity", "subnets": 10, "per_subnet": 8}
 ```
 
-Each entry is one of two kinds.
+`family` picks the plugin in `src/forecast/targets/`, and its kind follows from the plugin. Weights are renormalised over the enabled families, so they always sum to 1. Each family is one of two kinds.
 
-- **`quantile` (continuous).** The miner sends `K = 5` quantiles at levels `tau = (0.05, 0.25, 0.50, 0.75, 0.95)`. `transform` is `log` for positive, heavy-tailed quantities (burn, pay, price) and `identity` otherwise. Scoring happens in transformed space, so relative errors are comparable across subnets of very different sizes.
+- **`quantile` (continuous).** The miner sends `K = 5` quantiles at levels `tau = (0.05, 0.25, 0.50, 0.75, 0.95)`. `transform` is `log` for positive, heavy-tailed quantities (burn, pay) and `identity` otherwise. Scoring happens in transformed space, so relative errors are comparable across subnets of very different sizes.
 - **`prob` (binary).** The miner sends one probability that the event happens in `(t_C(r), t_C(r) + h]`.
 
-**Example families.** The backtest picks the final set and weights.
+**Shipped families.** Both registries carry the same four entries; the backtest (`backtest/REPORT.md`) set the weights.
 
-| id | kind | horizon | resolves as |
-|---|---|---|---|
-| `pay_per_seat_7d` | quantile, log | 7 d | median TAO pay per miner UID over the last day before `T`, per subnet |
-| `burn_avg_1d` | quantile, log | 1 d | **mean** of the registration burn sampled every 300 blocks over the 7,200 blocks before `T` (24 samples; section 5.9 explains why it is a mean) |
-| `prune_7d` | prob | 7 d | UID `u`'s hotkey at `O_r` is no longer registered at `T` |
-| `probation_1d` | quantile, log | 1 d | `burn_avg_1d` on a wider set of subnets, used for burn-in (section 4.6) |
+| id | kind | horizon | weight | instances at `O_r` | resolves as |
+|---|---|---|---|---|---|
+| `prune_7d` | prob | 7 d | 0.6 | on the 10 full subnets with the most pool TAO, the 8 UIDs first in the chain's pruning order | the hotkey holding the UID at the cutoff no longer holds it at `T` |
+| `prune_1d` | prob | 1 d | 0.3 | same as `prune_7d` | same, over 1 day |
+| `burn_avg_1d` | quantile, log | 1 d | 0.1 | the 8 subnets with the most pool TAO | **mean** of the registration burn at 24 blocks, 300 apart, ending at the last multiple of 300 at or before `T` (section 5.9 explains why it is a mean) |
+| `pay_per_seat_1d` | quantile, log | 1 d | disabled | the 8 subnets with the most pool TAO | median over paid miner UIDs of emission per epoch times the alpha price times epochs per day, in TAO per day |
 
-**Changing the registry.** New families take effect only from round `r + 2` after the owner commits the new hash, so miners get at least one full round of notice. The host netuid is always excluded from every family.
+The chain's pruning order (`src/forecast/targets/prune.py`) skips the owner's UIDs and immune ones and puts the lowest emission first, with incentive and then uid breaking ties. So prune instances are the UIDs nearest the prune line on the largest full subnets, not every UID on the network: at most 2 x 10 x 8 = 160 probability slots and 8 quantile slots a round, a 495-byte plaintext. An instance whose UID changed hands between `O_r` and the cutoff is void, because its outcome was public before the forecast closed.
+
+Pay per seat is disabled because the backtest found no point skill over persistence at 1 day and a loss at 7 days. Burn at 7 days was dropped for the same reason.
+
+**Planned, not built.** A `probation_1d` family (a 1-day burn target on a wider set of subnets, to speed up burn-in for new miners) appeared in an earlier draft of this spec. It is not in the code or either registry. Today burn-in counts rounds with any resolved 1-day family (section 4.6).
+
+**Changing the registry.** The intended rule is that new families take effect only from round `r + 2` after the owner commits the new hash, so miners get at least one full round of notice. The code does not schedule this: miners and validators run whichever registry file they load, and a live validator whose file hash differs from the owner's commitment refuses to start (`check_registry` in `src/forecast/validator.py`). The host netuid is always excluded from every family.
 
 ### 2.3 Why quantiles and probabilities
 
@@ -246,7 +242,8 @@ for each slot in registry order:
 **Budget.**
 
 - 960 inner bytes minus about 244 bytes of overhead leaves about 716 bytes of plaintext.
-- One field therefore holds up to 20 quantile slots and 150 prob slots: `15 + 400 + 300 = 715`.
+- One field therefore holds, for example, 20 quantile slots and 150 prob slots: `15 + 400 + 300 = 715`.
+- The shipped registries use 8 quantile slots and at most 160 prob slots: `15 + 160 + 320 = 495` bytes. `tests/test_registry.py` checks that both registries fit one 960-byte field.
 - With `MaxFields = 3` and `MaxSpace = 3,100`, a later version could split the payload across up to 3 fields and still commit once per round.
 
 **Parsing rules.**
@@ -293,20 +290,21 @@ L(p, o) = (p - o)^2,   o in {0, 1}
 
 ### 4.2 Baselines (public, deterministic, free)
 
-For each instance there is a public reference forecast `b`, computed by validators from chain data available at `t_C(r)`. "Persistence" includes Preflight's frozen-state projection wherever one exists.
+For each instance there is a public reference forecast `b`, computed by validators from chain data available at `t_C(r)` (`reference` in `src/forecast/targets/base.py` and `prune.py`, `lagged_ensemble` in `src/forecast/engine.py`).
 
 - **B1, persistence quantiles (`quantile` slots).**
-  - Let `z = g(y_C)`, the value at the last source block before `t_C(r)`. For targets with a deterministic next-epoch part, `y_C` is Preflight's projection of the next epoch, not the last epoch, so the computable step is already in the baseline.
-  - Let `D` be the multiset of historical changes `g(y_t) - g(y_{t-h})` for the same instance family, sampled once per round over the trailing 30 days.
+  - Let `z = g(y_C)`, the value at the last source block before `t_C(r)`.
+  - **Planned, not built:** for targets with a deterministic next-epoch part, use Preflight's projection of the next epoch as `y_C`, so the computable step is in the baseline. The shipped code uses plain persistence. This matters little today, because the only enabled quantile family is the burn day-average.
+  - Let `D` be the multiset of historical changes `g(y_t) - g(y_{t-h})` for the same instance (the same subnet), sampled once per round length over the trailing 30 days. If `D` is empty, it is `{0}`.
   - Then `b_k = g^{-1}( z + Q_{tau_k}(D) )`, where `Q` is the type-7 linear-interpolation empirical quantile, implemented in pure Python.
 - **B1, climatological rate (`prob` slots).**
-  - `b = clip( (events + 1) / (n + 2), 0.01, 0.99 )` over the instances of the same family and bucket that resolved in the trailing 30 days.
-  - For example, buckets are pruning-score rank deciles at `O_r`.
+  - `b = clip( (events + 1) / (n + 2), 0.01, 0.99 )` over the instances of the same family and bucket that the family would have drawn over the trailing 30 days and that had resolved by the cutoff.
+  - The bucket is the UID's position in the pruning order at `O_r` (0 to 7), pooled across subnets.
 - **B2, lagged public ensemble.**
   - The slot-wise median of all valid forecasts revealed for round `r - 1`, moved forward by the persistence change `g(y_C(r)) - g(y_C(r-1))` (for prob slots, the median probability).
   - B2 exists only when at least 3 miners revealed a valid `r - 1` forecast for that slot.
 
-**The baseline for a target family** in a window is whichever of B1 and B2 had the lower total loss over the previous window. Ties and missing B2 fall back to B1. The choice is deterministic, so copying anything public (persistence, the projection, or the revealed consensus) scores about zero.
+**The baseline for a target family** in a window is whichever of B1 and B2 had the lower total loss over the previous window, on the instances where both exist. Ties and missing B2 fall back to B1. The choice is deterministic. Copying B1 scores about zero, and copying B2 is not possible (section 5.5).
 
 ### 4.3 Skill per target family, ratio of sums
 
@@ -316,7 +314,7 @@ For miner `i`, family `k` and the set `R_k` of resolved instances in the window:
 SS_{i,k} = clip( 1 - sum_{n in R_k} L_{i,n} / max( sum_{n in R_k} L_{b,n}, eps_k ),  -1, 1 )
 ```
 
-`eps_k` is 1e-6 times the family's typical loss scale, taken from the backtest.
+`eps_k` is a per-family registry field (`eps`, default 1e-6, in the family's loss units). The shipped registries use the default.
 
 The sum is pooled before the ratio, so one near-perfect baseline instance cannot blow up the score. The baseline does not depend on miner `i`, so for each instance this is a positive affine transform of `L_{i,n}`. That keeps the per-instance incentive strictly proper: a miner minimises its expected loss by reporting its true belief.
 
@@ -328,14 +326,14 @@ A missing or abstained instance is scored as `L_{i,n} = 2 * L_{b,n}`. That equal
 
 ### 4.5 Aggregation over a rolling window
 
-- **Window.** `W = 14` rounds. An instance belongs to the window of the round in which it **resolves**, so long horizons enter late. Ground truth is always delayed, and the window simply slides when truth arrives.
+- **Window.** 7 days: `W = 7` rounds of 7,200 blocks in production, `W = 28` rounds of 1,800 blocks on testnet (`window_rounds` in the registry). An instance belongs to the window of the round in which it **resolves**, so long horizons enter late. Ground truth is always delayed, and the window simply slides when truth arrives.
 - **Overall skill:**
 
 ```
 S_i = sum_k omega_k * SS_{i,k}
 ```
 
-The `omega_k` are the registry weights, and they sum to 1.
+The `omega_k` are the registry weights of the enabled families, renormalised to sum to 1 (0.6, 0.3 and 0.1 today). If a miner has no instances of some family in the window, the weights are renormalised over the families it does have.
 
 - **Standard error.** Compute the per-round skill `s_{i,r}` (the same formula restricted to one resolution round), then:
 
@@ -347,7 +345,7 @@ SE_i = stdev_r(s_{i,r}) / sqrt(#rounds)
 
 A miner is **eligible** only when all of these hold:
 
-- at least `N_MIN = 5` resolution rounds in its window, where only 1-day horizon families (`probation_1d`, `burn_avg_1d`) count toward the minimum, so a new miner can qualify in about 7 days instead of 14;
+- at least `N_MIN` resolution rounds in its window (5 in production, 3 on testnet), counting only rounds in which a 1-day family (`prune_1d` or `burn_avg_1d`) resolved for the miner, so a new miner does not have to wait for a 7-day horizon to resolve;
 - `coverage_i >= 0.8`;
 - `S_i > max(S_MIN, Z * SE_i)`, with `S_MIN = 0.005` and `Z = 1.0`.
 
@@ -376,9 +374,9 @@ else:
     w_i = 0                                                                                    otherwise
 ```
 
-Default `BETA = 20`. A skill gap of 0.05 gives a weight ratio of e (about 2.7). The backtest tunes `BETA` on the observed spread of `S`.
+`BETA = 15` in both registries, as `backtest/REPORT.md` answer (d) recommends for a 7-day window: a real 0.19 skill gap gives a weight ratio of about 17 (`exp(15 x 0.19)`), while one standard deviation of 7-day noise (about 0.015) moves weights by only about 1.25 times. The report advises staying below about 25.
 
-Weights are quantised to u16 by the SDK's `normalize` in `SDK/intents/weights.py`, with deterministic tie order by UID.
+The softmax is summed in uid order (`softmax_eligible` in `src/forecast/scoring.py`). Weights are then quantised to u16 by the SDK's `normalize` in `SDK/intents/weights.py`.
 
 **Why a moderate softmax rather than winner-take-all.** A tournament payout is not strictly proper. Winner-take-all rewards variance: forecasting more extremely than you believe raises your chance of finishing first (Lichtendahl and Winkler, 2007). A moderate `BETA` combined with long windows of many instances keeps that gain small. Exaggerating spreads the variance across many instances while costing expected loss on every one of them. Section 8 states the residual risk.
 
@@ -390,7 +388,7 @@ Weights are quantised to u16 by the SDK's `normalize` in `SDK/intents/weights.py
 
 - **Same round.** Impossible. Payloads are timelock-sealed until `t_C(r) + E`, and checks S4 and S5 reject anything readable earlier.
 - **Replaying someone's ciphertext.** Fails. The binding tag names the original hotkey (V2), and identical bytes are voided (S6).
-- **Lag-copying revealed forecasts.** Round `r` forecasts reveal about one round after the cutoff, so a copier's input is at least `DELTA + E`, roughly 2 days, stale. The lagged consensus is baseline B2, so copying it scores about zero. Copying the single best lagged miner can still beat B2 slightly on slow-moving targets. That residual is bounded by how much the best miner beats the consensus, minus the cost of 2 days of staleness. Section 8 lists it as open.
+- **Lag-copying revealed forecasts.** Round `r` forecasts open one embargo (one round) after `C_r`, so the newest forecast a copier can read is two rounds old when it commits: `DELTA + E` stale, about 2 days in production and 12 hours on testnet. The lagged consensus is the basis of baseline B2, so copying it does not pay (section 5.5). In the simulator the `lag-copier` scores -0.16 and gets weight 0. Copying the single best lagged miner can still beat B2 slightly on slow-moving targets. That residual is bounded by how much the best miner beats the consensus, minus the cost of 2 days of staleness. Section 8 lists it as open.
 
 ### 5.2 Sybils and hedging with many variants
 
@@ -399,7 +397,7 @@ An attacker registers `M` hotkeys that submit spread-out variants, hoping one ge
 1. **Cost.** Each hotkey pays a registration burn, and each burn multiplies the next one by `burn_increase_mult` (1.26).
 2. **Same-owner and near-duplicate pooling** (section 4.7).
 3. **The significance gate** `S > SE`.
-4. **The law of large numbers.** With `n` independent instances, the best of `M` random variants beats its expectation by about `sigma * sqrt(2 ln M) / sqrt(n)`. With 14 rounds and dozens of instances per round, `n` is in the hundreds, so this gain shrinks while every perturbed variant pays a strictly positive expected loss under a proper score.
+4. **The law of large numbers.** With `n` independent instances, the best of `M` random variants beats its expectation by about `sigma * sqrt(2 ln M) / sqrt(n)`. With a 7-day window and up to 168 instances per round, `n` is in the hundreds or more, so this gain shrinks while every perturbed variant pays a strictly positive expected loss under a proper score.
 5. **A moderate `BETA`.**
 
 On mainnet, `min_burn` can also be raised to set a price per seat.
@@ -408,7 +406,7 @@ On mainnet, `min_burn` can also be raised to set a price per seat.
 
 - **Commit-reveal is enabled.** Weights are drand-timelocked by `SetWeights` and revealed one tempo later, so a copier always uses the previous tempo's weights.
 - **Honest computation is cheap.** It is a few hundred archive reads and some arithmetic, so copying saves little.
-- **Copying cannot distort miner rewards.** All honest validators compute identical weights, so a copier who lags one tempo submits nearly the same vector. With `S` built over a 14-round window, weights change slowly.
+- **Copying cannot distort miner rewards.** All honest validators compute identical weights, so a copier who lags one tempo submits nearly the same vector. With `S` built over a 7-day window, weights change slowly.
 
 Honest statement: weight copying is not fully preventable here. It cannot change what miners earn, and it earns the copier only what an honest validator would earn anyway, minus the staleness.
 
@@ -420,14 +418,16 @@ Honest statement: weight copying is not fully preventable here. It cannot change
 
 ### 5.5 A lazy miner submitting the baseline
 
-B1 is public, so a miner who submits it has `S` of about 0. That fails `S > max(S_MIN, SE)`, and the miner gets weight 0. Submitting B2 (the lagged consensus) fails in the same way, because the baseline is whichever of B1 and B2 was stronger. Adding small noise makes things worse, because a proper score penalises noise in expectation.
+B1 is public, so a miner who submits it has `S` of about 0 on every family where B1 is the baseline. That fails `S > max(S_MIN, Z * SE)`, and the miner gets weight 0.
+
+B2 cannot be copied at all. B2 for round `r` is built from round `r - 1` forecasts, and those open only at `C_{r-1} + E = C_r`, the cutoff of round `r`, when it is too late to commit. So on a family where B2 is the baseline, a miner submitting B1 scores slightly below zero. In the simulator replay (`uv run python scripts/simulate.py`), the `persistence` miner gets `prune_7d` skill -0.107 against B2, 0.000 on `prune_1d` against B1, and -0.068 overall: weight 0. Adding small noise makes things worse, because a proper score penalises noise in expectation.
 
 ### 5.6 Withholding a reveal to grief
 
 There is no reveal to withhold. drand and the chain open every sealed field automatically, and validators decrypt locally. Other griefing attempts and their limits:
 
 - **Undecryptable or oversized fields.** Rejected per miner by checks S3 and S5 and the parse step.
-- **Spamming commitments.** Limited by `MaxSpace` (3,100 bytes per epoch window per hotkey), and only affects the spammer's own slot.
+- **Spamming commitments.** Limited by `MaxSpace` (3,100 bytes per epoch window per hotkey), and only affects the spammer's own slot. The reference miner commits once per round.
 - **Committing round `r + 1` early to wipe round `r`.** Hurts only the miner who does it.
 
 ### 5.7 Stale or late submissions
@@ -462,7 +462,7 @@ This is the most serious attack class, because the ground truth is the very netw
 |---|---|---|
 | burn | Register hotkeys on subnet `s`. Each registration multiplies the burn by 1.26, which then decays with a 360-block half-life | the burn paid on every registration (TAO, sunk) |
 | prune of UID `u` | On a full subnet, register new UIDs until `u` is the lowest non-immune UID and gets replaced; or, as the owner of `u`, let it go idle | burns, or the forgone earnings of `u` |
-| pay per seat | Re-weight as a validator on `s`; deregister or flood seats; buy or sell alpha to move the price | stake needed for validator influence; AMM slippage; burns |
+| pay per seat (disabled) | Re-weight as a validator on `s`; deregister or flood seats; buy or sell alpha to move the price | stake needed for validator influence; AMM slippage; burns |
 
 **Defence 1: a mechanical bound on the payoff.** One instance of family `k` can change `S_i` by at most:
 
@@ -484,19 +484,19 @@ Gain(k) <= W * E_round * (BETA / 4) * dS_max(k)
 C_manip(k) >= KAPPA * Gain(k),   KAPPA = 3
 ```
 
-`C_manip(k)` is the cheapest way to force one instance's outcome. It is evaluated per family in the registry, and per instance at `O_r` for prune and burn families, using that subnet's live burn. Instances that fail are dropped from the round deterministically. The rule tightens on its own as emission grows. On testnet, `E_round` is worthless, so the rule is calibrated for mainnet.
+`C_manip(k)` is the cheapest way to force one instance's outcome, evaluated per instance at `O_r` from that subnet's burn: one burn for a prune instance, 24 burns for a burn day-average (`manipulation_cost_tao` in each plugin). `dS_max` uses the registry's `max_loss_ratio` (default 10) in place of `L_max / Lbar_b`; the backtest has not calibrated it yet. Instances that fail are dropped from the round deterministically. The rule tightens on its own as emission grows. Both shipped registries set `e_round_tao = 0`, so the bound admits every instance; on testnet emission is worthless anyway, and the value must be set before mainnet.
 
 **Defence 2: targets shaped to resist manipulation.**
 
 - **Burn is a 24-sample time average over a day, not a point value.** The half-life is 360 blocks and the window is 7,200 blocks, so raising the average by a factor `x` means registering repeatedly throughout the day. A single spike just before `T` is not enough.
-- **Pay per seat is a median over UIDs.** It moves only if many seats move.
-- **Instance-level prune targets are drawn only from subnets whose burn passes the A3 bound.**
+- **Pay per seat is a median over UIDs** (the family is disabled today). It moves only if many seats move.
+- **Prune instances are drawn only from the 10 full subnets with the most pool TAO**, where burns are the most expensive, and each instance must pass the A3 bound.
 - **The Brier score limits the gain on likely events.** The UIDs that are cheapest to force out (the lowest-ranked) already have a high baseline probability, so forcing the event gains at most about `(1 - b)^2`.
 
 **Defence 3: voiding instances.**
 
 - **The host netuid is never a target.** Its own burn and prunes are trivially moved by its participants.
-- **Detection.** An instance is voided for every miner if, during `(t_C(r), T]`, a hotkey registered on subnet `s` has the same owner coldkey as a miner on the host subnet. The check reads `NeuronRegistered` events and the `Owner` storage map.
+- **Detection.** An instance is voided for every miner if, during `(t_C(r), T]`, a hotkey registered on subnet `s` has the same owner coldkey as a miner on the host subnet. The check (`void_at_resolve` in `src/forecast/targets/base.py`) reads each neuron's registration block and coldkey on `s` at `T`, against the host miners' coldkeys from the `Owner` map.
 - **Honest caveat.** Fresh coldkeys evade detection, so Defence 3 is a tripwire. Defences 1 and 2 carry the guarantee.
 
 **Is forecasting something you can affect exploitable at all?** Only when the payoff from moving the outcome is larger than the cost of moving it. Defence 1 makes that comparison explicit and enforces it per family and per instance. The remaining exposure is the gap between the bound's assumptions and reality, such as `C_manip` estimates and correlated instances. Section 8 lists it.
@@ -533,14 +533,13 @@ def validator_loop():
             inst.baselines = (B1(inst, source), B2(inst, store.forecasts))
             store.resolved.add(inst)
 
-        S, SE, cov, n = skill_window(store.resolved, store.forecasts, W=14)  # 4.3 to 4.5
-        eligible = pool(gate(S, SE, cov, n), coldkeys(host), near_dupes(store.forecasts))  # 4.6, 4.7
-        w = softmax_weights(S, eligible, BETA) or {owner_uid: 1.0}           # 4.8
-
-        host.commit_plain(Sha256(score_table))                   # audit trail, 5.8
-        if tempo_boundary_reached():                             # once per tempo, under the rate limit
-            host.execute(bt.SetWeights(NETUID, uids=sorted(w), weights=[w[u] for u in sorted(w)],
-                                       version_key=SPEC_VERSION), wallet)   # auto timelocked commit-reveal
+        if weights_due(every=360):                               # once per tempo; scoring runs only then
+            S, SE, cov, n = skill_window(store.resolved, store.forecasts, W=registry.window_rounds)  # 4.3 to 4.5
+            eligible = pool(gate(S, SE, cov, n), coldkeys(host), near_dupes(store.forecasts))  # 4.6, 4.7
+            w = softmax_weights(S, eligible, BETA) or {owner_uid: 1.0}       # 4.8
+            ok = host.execute(bt.SetWeights(NETUID, uids=sorted(w), weights=[w[u] for u in sorted(w)],
+                                            version_key=SPEC_VERSION), wallet)   # auto timelocked commit-reveal
+            if ok: host.commit_plain(Sha256(score_table))        # audit trail, 5.8
         sleep_until_next_block_batch()
 ```
 
@@ -550,30 +549,32 @@ def validator_loop():
 
 ### 6.2 Reference miners
 
-**Baseline miner (ships in the repo; expected weight 0).** It computes B1 exactly as validators do and commits it. Its purposes are:
+The miner (`neurons/miner.py`, `src/forecast/miner.py`) takes a `--strategy`; the strategies are in `src/forecast/strategies.py`.
+
+**`persistence`: the baseline miner (expected weight 0).** It computes B1 exactly as validators do and commits it. Its purposes are:
 
 - an end-to-end smoke test (commit, seal, reveal, score);
 - a floor that every real model must beat;
-- proof that copying the baseline does not pay.
+- proof that copying the baseline does not pay (section 5.5).
 
-**Better model (ships as `miner/models/gbm.py`).**
+**`trend`: the reference model.**
 
-- **Features at `t_C`, per instance, from source chain history and Preflight's free API:**
-  - recent log changes over 1, 3 and 7 days;
-  - registration rate and burn trajectory;
-  - number of immune UIDs and when their immunity ends;
-  - churn in validator weights, measured as the L1 change of the weight matrix;
-  - subnet TAO flows and alpha price momentum;
-  - Preflight's projected next epoch;
-  - the instance's pruning-score rank and its gap to the next rank;
-  - days since the owner last changed hyperparameters;
-  - an optional off-chain signal: commits to the subnet's GitHub repo in the last 7 days.
-- **Continuous targets.**
-  - One gradient-boosted quantile regressor per level `tau` (LightGBM objective `quantile`) on `g(y_T) - g(y_C)`.
-  - Split-conformal recalibration of each level on the trailing 30 days of residuals, so the empirical coverage matches `tau`.
-  - Rearrangement, so the quantiles come out monotone.
-- **Binary targets.** Logistic regression on the same features, then isotonic calibration on the trailing 60 days.
-- **Expected edge.** It comes from the features that persistence ignores: momentum, the registration pipeline, immunity expiry and validator churn. The backtest reports the measured skill. This document does not claim a number before the backtest has run.
+- **Prune families.** A logistic regression with L2 regularisation, fitted by Newton's method in pure Python (`src/forecast/prune_model.py`), refitted once a day on the miner's own trailing history. It uses 12 chain features, a light version of the backtest's best model:
+  - position in the pruning order, and how many UIDs are prunable;
+  - registrations on the subnet over the last 1 and 7 days;
+  - the chain rule: expected registrations over the horizon over the position from the bottom;
+  - UIDs leaving immunity within the horizon;
+  - incentive now and its change over a day;
+  - age since registration, and how stale its last update is;
+  - the subnet's burn and fill.
+
+  Until it has data, it falls back to a shrunk subnet-level prune rate.
+- **Burn.** An AR(1) on horizon-length changes, with its slope shrunk toward 0 and residual quantiles around the centre. It falls back to the public baseline unless the slope is clearly significant, because the backtest found trend models lose to persistence on burn.
+- **Measured edge.** In the simulator replay of 41 days of mainnet it scores +0.22 overall, almost all from `prune_7d` (+0.371). The backtest's gradient boosting (Brier skill +0.41 at 7 days against the base rate) suggests a dedicated miner can do better.
+
+**`lag-copy`: a deliberate copier for the demo.** It copies another miner's newest forecast that drand has already opened, which is two rounds old (section 5.1).
+
+**Planned, not built.** A gradient-boosted miner with quantile regressors, conformal recalibration and off-chain signals (GitHub activity, Preflight's next-epoch projection) was in an earlier draft of this spec. It is not in the code.
 
 ---
 
@@ -599,12 +600,15 @@ def validator_loop():
 |---|---|---|
 | `DELTA` (round length) | 7,200 blocks | 1,800 blocks |
 | `E` (embargo) | `DELTA` in seconds | `DELTA` in seconds |
-| horizons | 1 d, 7 d | 1 d, 3 d |
+| families and weights | `prune_7d` 0.6, `prune_1d` 0.3, `burn_avg_1d` 0.1; `pay_per_seat_1d` disabled | same |
+| horizons | 1 d, 7 d | 1 d, 7 d |
 | `K`, quantile levels | 5; 0.05, 0.25, 0.5, 0.75, 0.95 | same |
-| `W` (window) | 14 rounds | 14 rounds |
+| `W` (window) | 7 rounds (7 days) | 28 rounds (7 days) |
 | `N_MIN`, `S_MIN`, `Z` | 5, 0.005, 1.0 | 3, 0.005, 1.0 |
-| `BETA` | 20 (backtest tunes it) | 20 |
+| `BETA` | 15 (`backtest/REPORT.md` answer (d)) | 15 |
 | `KAPPA` | 3 | 3 |
+| `e_round_tao` (for the manipulation bound) | 0, to be set before mainnet | 0 |
+| history for baselines | 30 days | 30 days |
 | payload cap | 960 inner bytes | same |
 
 ---
@@ -673,16 +677,16 @@ This is about as cheap as a subnet can be to run, so most emission goes to forec
 | 3 to 4 | Payload codec and binding tag; reference baseline miner with seal and commit; unit tests for the codec and the envelope rebuild |
 | 5 to 7 | Validator: snapshot, checks S1 to S6, decryption, V1 and V2, baselines B1 and B2, losses, window, gate, pooling, softmax; property tests for determinism (shuffled input order gives identical weights) |
 | 8 to 9 | `SetWeights` integration, score-hash commitment, local end-to-end run on `preflight local up` (localnet, fast blocks) |
-| 10 to 11 | Testnet deployment (docs/TESTNET.md); 3 miners (baseline, GBM, a deliberate copier) and 2 validators running |
+| 10 to 11 | Testnet deployment (docs/TESTNET.md); 3 miners (baseline, reference model, a deliberate copier) and 2 validators running |
 | 12 to 14 | Preflight Forecast tab and API, the leaderboard, a demo showing the copier and the baseline miner at weight 0, and the write-up |
 
 ---
 
 ## 10. Open risks, stated honestly
 
-1. **Small, correlated universe.** There is a bounded set of subnets and only a few families. Instances within a round are correlated (one market-wide TAO move hits every pay target at once), so the effective sample size is smaller than the count. That weakens the luck and sybil defence in 5.2. Mitigation: a long window, the significance gate, and backtested effective sample sizes.
+1. **Small, correlated universe.** There is a bounded set of subnets and only a few families. Instances within a round are correlated (one market-wide TAO move hits every pay target at once), so the effective sample size is smaller than the count. That weakens the luck and sybil defence in 5.2. Mitigation: a 7-day window, the significance gate, and backtested effective sample sizes.
 2. **Strong persistence.** On calm targets, every miner's skill may sit near 0. Emission then gets burned (section 4.8). That is correct, but it is unattractive to miners. The backtest must show residual uncertainty (A1) before a family ships.
-3. **Residual lag-copying** (5.1). Copying the best lagged miner can earn a little on slow targets. A longer embargo reduces this but delays the product.
+3. **Residual lag-copying** (5.1). Copying the best lagged miner can earn a little on slow targets. In the simulator replay it scores -0.16 against the reference model's +0.22. A longer embargo reduces this but delays the product.
 4. **The manipulation bound depends on its inputs** (5.9). `C_manip` is an estimate, and a determined, well-funded actor who values something besides emission (for example, a position in alpha) is outside the model.
 5. **Tournament payouts are not strictly proper** (4.8). A moderate `BETA` and long windows limit the gain from exaggeration, but do not remove it.
 6. **External dependencies.** drand availability (verifiable, but if it is unavailable, scoring is delayed until it returns); archive-node availability for historical reads; the 1,024-byte timelock cap (**UNVERIFIED**); the maximum `immunity_period` (**UNVERIFIED**).

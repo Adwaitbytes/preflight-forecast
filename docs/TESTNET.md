@@ -32,14 +32,14 @@ btcli wallet create -w pf-owner -H default        # subnet owner (coldkey) and o
 btcli wallet create -w pf-val   -H default        # validator 1
 btcli wallet create -w pf-val2  -H default        # validator 2 (shows validators agree)
 btcli wallet create -w pf-miner -H baseline       # reference baseline miner
-btcli wallet new-hotkey -w pf-miner -H gbm        # better model, same coldkey
+btcli wallet new-hotkey -w pf-miner -H gbm        # reference model (strategy trend), same coldkey
 btcli wallet create -w pf-copier -H default       # deliberate copier, for the demo
 btcli wallet list
 ```
 
 **Notes.**
 
-- The two `pf-miner` hotkeys share a coldkey, so section 4.7 pools them. In the demo, that is the point. For a fair competition, give the GBM miner its own coldkey.
+- The two `pf-miner` hotkeys share a coldkey, so section 4.7 pools them. In the demo, that is the point. For a fair competition, give the reference-model miner (hotkey `gbm`) its own coldkey.
 - Send the owner coldkey's ss58 address (from `btcli wallet show -w pf-owner`) when you ask for test TAO.
 
 ## 2. Fund
@@ -156,11 +156,11 @@ Miner rows show `status: sealed` with a `reveals_at` time about one round after 
 ## 9. Run the validators
 
 ```bash
-NETWORK=test SOURCE=finney NETUID=<NETUID> WALLET=pf-val  HOTKEY=default uv run python neurons/validator.py
-NETWORK=test SOURCE=finney NETUID=<NETUID> WALLET=pf-val2 HOTKEY=default uv run python neurons/validator.py --store validator2.sqlite
+NETWORK=test SOURCE=archive NETUID=<NETUID> WALLET=pf-val  HOTKEY=default uv run python neurons/validator.py
+NETWORK=test SOURCE=archive NETUID=<NETUID> WALLET=pf-val2 HOTKEY=default uv run python neurons/validator.py --store validator2.sqlite
 ```
 
-**Networks.** `NETWORK` is the host chain, where commitments and weights live. `SOURCE` is the chain being forecast. It is mainnet even during the hackathon, because that is where the real economics happen. Both reads go through `bt.Subtensor(...)`, and historical reads use the SDK's archive fallback.
+**Networks.** `NETWORK` is the host chain, where commitments and weights live. `SOURCE` is the chain being forecast. It is mainnet even during the hackathon, because that is where the real economics happen; `archive` (the default) is the public mainnet archive endpoint, which the baselines need for 30 days of history. Both reads go through `bt.Subtensor(...)`. The public archive meters historical reads, so they are kept on disk in `source_cache.sqlite` by default (`--source-cache <file>` moves it).
 
 **What a validator does:**
 
@@ -186,7 +186,7 @@ preflight doctor <MINER_HOTKEY_SS58> --netuid <NETUID> --network test
 | 0 | Sealed commitments from 3 miners |
 | about 6 h | The first round is revealed; validators log the decrypted payloads; the copier's lag-copy appears from round 2 onward |
 | about 1 day | 1-day families resolve; first skill numbers |
-| about 3 to 4 days | Burn-in complete (`N_MIN` = 3 on testnet); the GBM miner becomes eligible if it beats the baseline; the baseline and copier miners sit at weight 0 |
+| about 3 to 4 days | Burn-in complete (`N_MIN` = 3 on testnet); the reference-model miner (hotkey `gbm`, strategy `trend`) becomes eligible if it beats the baseline; the baseline and copier miners sit at weight 0 |
 | until 12 Jan | The leaderboard and the identical validator score hashes are the demo evidence |
 
 **Expected weights while no miner is eligible.** All weight goes to the owner UID (MECHANISM.md section 4.8). That is correct behaviour, not a bug.

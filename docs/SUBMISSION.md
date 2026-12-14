@@ -20,24 +20,24 @@ A subnet where miners forecast which Bittensor UIDs get pruned next, scored agai
 
 ## Short description
 
-Preflight Forecast is a Bittensor subnet where miners forecast 1-day and 7-day prune risk for UIDs across mainnet subnets, plus 1-day registration burn quantiles at low weight. Forecasts are sealed with drand timelock encryption inside on-chain commitments, so there is no axon and no one can copy or withhold. Validators read the truth from the chain once the horizon passes and pay only for skill above free public baselines. On 41 days of mainnet, 7-day prune forecasts reach Brier skill +0.41 and AUC 0.917, against 0.16 for the chain's own rule, so better models clearly earn more.
+Preflight Forecast is a Bittensor subnet where miners forecast 1-day and 7-day prune risk for the UIDs nearest the prune line on the largest mainnet subnets, plus 1-day registration burn quantiles at low weight. Forecasts are sealed with drand timelock encryption inside on-chain commitments, so there is no axon and no one can copy or withhold. Validators read the truth from the chain once the horizon passes and pay only for skill above free public baselines. On 41 days of mainnet, 7-day prune forecasts reach Brier skill +0.41 and AUC 0.917, against 0.16 for the chain's own rule, so better models clearly earn more.
 
 ## Long description
 
 **Problem.** Once its immunity ends, any UID on a full subnet can be replaced by a new registration. Over 41 days of mainnet, 15.3% of UIDs changed hands within a 7-day window. Each one is a lost burn and lost earnings, and nobody publishes a calibrated probability that it will happen. Miners, stakers, validators, incubators and funds all make decisions on that question.
 
-**What miners do.** Each round, the instances to forecast are fixed from chain state. A miner builds a compact binary payload of probabilities and quantiles, binds it to its hotkey, the netuid, the round and the registry hash, seals it with drand timelock encryption and submits one `set_commitment`. No axon, no open ports.
+**What miners do.** Each round, the instances to forecast are fixed from chain state: on the 10 full subnets with the most pool TAO, the 8 UIDs a new registration would replace first, for both prune horizons (at most 160 probabilities), plus 8 subnets' burn. A miner builds a compact binary payload of probabilities and quantiles, binds it to its hotkey, the netuid, the round and the registry hash, seals it with drand timelock encryption and submits one `set_commitment`. No axon, no open ports.
 
-**What validators do.** At the cutoff block they snapshot all commitments and admit only valid ones (registered, inside the window, size-capped, sealed past the embargo, not a replayed ciphertext). When drand publishes the round they decrypt locally, so no reveal can be withheld. After the horizon they read the outcome from a mainnet archive node and score each family with ratio-of-sums skill (Brier for probabilities, pinball for quantiles) against the stronger of two free baselines: persistence or the trailing rate, and the lagged median of last round's forecasts. Copying anything public therefore scores about zero. A burn-in, a coverage floor and a significance gate decide who is eligible; same-coldkey and near-duplicate miners are pooled; weights are a softmax over skill and are set with commit-reveal. If nobody beats the baseline, the owner burns the emission. All sums run in a fixed order, so two validators produce the same score table bit for bit and commit its hash on chain.
+**What validators do.** At the cutoff block they snapshot all commitments and admit only valid ones (registered, inside the window, size-capped, sealed past the embargo, not a replayed ciphertext). When drand publishes the round they decrypt locally, so no reveal can be withheld. After the horizon they read the outcome from a mainnet archive node and score each family with ratio-of-sums skill (Brier for probabilities, pinball for quantiles) against the stronger of two free baselines: persistence or the trailing prune rate, and the lagged median of last round's forecasts. The lagged median is still sealed when a round closes, so it cannot be copied, and copying the other baseline scores about zero or below. A burn-in, a coverage floor and a significance gate decide who is eligible; same-coldkey and near-duplicate miners are pooled; weights are a softmax over skill with BETA 15 over a 7-day window and are set with commit-reveal. If nobody beats the baseline, the owner burns the emission. All sums run in a fixed order, so two validators produce the same score table bit for bit and commit its hash on chain.
 
 **Evidence.**
 - Backtest on 41.25 days of mainnet (166 snapshots, 138 subnets, 5.3 million UID rows, last 14 days held out): 7-day prune Brier skill +0.41 [0.40, 0.43], AUC 0.917; 1-day +0.34 [0.32, 0.37], AUC 0.947. The chain's own rule gets 0.16 at 7 days and logistic regression 0.31, which is the room miners compete in.
-- An end-to-end simulator runs the real miner and validator code on replayed mainnet state with honest miners, a lag copier, a ciphertext replayer, three same-coldkey sybils, a lazy miner, a baseline submitter and a late submitter. Every attacker ends at weight 0, and a second validator replaying from an empty store reaches the same table.
-- 343 tests pass; ruff and strict pyright are clean.
+- An end-to-end simulator runs the real miner and validator code on 41 days of replayed mainnet state with the reference prune-risk model, a lag copier, a ciphertext replayer, three same-coldkey sybils, a lazy miner, a baseline submitter and a late submitter. The model scores +0.22 (+0.37 on 7-day prune risk) and takes all the weight; every other miner scores below zero and ends at weight 0; a second validator replaying from an empty store reaches the same table.
+- 354 tests pass; ruff and strict pyright are clean.
 
 **Go-to-market.** Forecasts are sold through Preflight, an existing Bittensor debugger with a site, API, MCP server and Telegram bot. One outside integration has called its "should I mine this subnet?" endpoint about 2,000 times since 9 November 2026. Planned tiers: free (delayed top-10 forecasts and the leaderboard), Pro at $29 a month with Telegram prune-risk alerts, and a $299+ a month API and data feed for funds and incubators. Half of revenue buys and burns the subnet's alpha.
 
-**Honest limits.** The 7-day backtest rests on about one to two independent test weeks and will be revalidated on a longer window. The committed registries predate the backtest and still weight pay per seat; the prune-first registry recommended by the backtest is the next registry version. Testnet emission has no value, so the hackathon shows the mechanism works, not that incentives hold at mainnet scale.
+**Honest limits.** The 7-day backtest rests on about one to two independent test weeks and will be revalidated on a longer window. No live dry run has run yet: the public archive refused the miner's historical reads (`budget_exhausted`). Prune instances cover the UIDs nearest the prune line on the 10 largest full subnets, not every UID. Two pieces of the spec are planned, not built: Preflight's next-epoch projection inside the baseline, and a `probation_1d` burn-in family. The manipulation bound is coded but set to admit everything until mainnet emission has value. Testnet emission has no value, so the hackathon shows the mechanism works, not that incentives hold at mainnet scale.
 
 ## Disclosure statement
 
@@ -86,12 +86,13 @@ The hackathon started on 27 November 2026. This repository's first commit is dat
 
 **Mechanism**
 - Round schedule and a versioned, hashed target registry (testnet and production)
-- Target families as plugins: prune, burn day-average and pay per seat, each with instances, ground truth, baseline, manipulation bound and insider tripwire
+- Target families as plugins: prune, burn day-average and pay per seat (disabled), each with instances, ground truth, baseline, manipulation bound and insider tripwire
+- Registries that follow the backtest: 7-day prune risk 0.6, 1-day prune risk 0.3, 1-day burn 0.1, BETA 15, a 7-day window
 - Admission checks S1 to S6 on the cutoff snapshot, then local decryption with round and binding checks
 - Scoring engine: lagged-ensemble baseline B2, ratio-of-sums skill, standard error, burn-in, coverage, same-coldkey and near-duplicate pooling, softmax weights, owner burn when nobody is eligible; fixed-order sums for bit-identical tables
 
 **Miner and validator**
-- Miner strategies: persistence (the baseline), trend (shrunk AR(1) and pooled prune rates) and lag-copy (a deliberate copier for the demo)
+- Miner strategies: persistence (the baseline), trend (a logistic prune-risk model on 12 chain features, and an AR(1) for burn that falls back to the baseline) and lag-copy (a deliberate copier for the demo)
 - Validator store in SQLite, pinned to one registry hash and netuid
 - Host chain layer: commitments, UIDs and owners at a block; hotkey-signed `set_commitment`; `SetWeights` under commit-reveal
 - Source reader with an on-disk cache and backoff for the metered public archive
@@ -100,7 +101,7 @@ The hackathon started on 27 November 2026. This repository's first commit is dat
 - Entry points `neurons/miner.py` and `neurons/validator.py` with `--dry-run` and a registry-hash check
 
 **Evidence**
-- End-to-end simulator with real miners and validator against a fake chain and drand on replayed mainnet snapshots, with honest miners and six kinds of attacker
+- End-to-end simulator with real miners and validator against a fake chain and drand on replayed mainnet snapshots, with the reference model and six kinds of attacker
 - Mainnet backtest: 41.25 days, 138 subnets, prune risk, burn, pay per seat, incentive and prices, with bootstrap intervals and a BETA recommendation
 - Mechanism specification (`docs/MECHANISM.md`) and testnet runbook (`docs/TESTNET.md`)
-- 343 passing tests
+- 354 passing tests
