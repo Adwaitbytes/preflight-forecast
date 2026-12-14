@@ -1,92 +1,77 @@
 [
-  {
-    "text": "Next,",
-    "start": 0.04,
-    "end": 0.47,
-    "id": "w0"
-  },
-  {
-    "text": "the",
-    "start": 0.55,
-    "end": 0.74,
-    "id": "w1"
-  },
-  {
-    "text": "same",
-    "start": 0.74,
-    "end": 1.07,
-    "id": "w2"
-  },
-  {
-    "text": "code",
-    "start": 1.07,
-    "end": 1.4,
-    "id": "w3"
-  },
-  {
-    "text": "goes",
-    "start": 1.4,
-    "end": 1.72,
-    "id": "w4"
-  },
-  {
-    "text": "onto",
-    "start": 1.74,
-    "end": 2.06,
-    "id": "w5"
-  },
-  {
-    "text": "a",
-    "start": 2.06,
-    "end": 2.14,
-    "id": "w6"
-  },
-  {
-    "text": "real",
-    "start": 2.14,
-    "end": 2.47,
-    "id": "w7"
-  },
-  {
-    "text": "chain.",
-    "start": 2.47,
-    "end": 3.2,
-    "id": "w8"
-  },
-  {
-    "text": "First,",
-    "start": 3.24,
-    "end": 3.67,
-    "id": "w9"
-  },
-  {
-    "text": "a",
-    "start": 3.75,
-    "end": 3.76,
-    "id": "w10"
-  },
-  {
-    "text": "local",
-    "start": 3.76,
-    "end": 4.11,
-    "id": "w11"
-  },
-  {
-    "text": "subtensor,",
-    "start": 4.11,
-    "end": 4.92,
-    "id": "w12"
-  },
-  {
-    "text": "then",
-    "start": 4.92,
-    "end": 5.42,
-    "id": "w13"
-  },
-  {
-    "text": "testnet.",
-    "start": 5.42,
-    "end": 6.67,
-    "id": "w14"
-  }
+ {
+  "text": "Next,",
+  "start": 0.02,
+  "end": 0.52
+ },
+ {
+  "text": "the",
+  "start": 0.74,
+  "end": 0.91
+ },
+ {
+  "text": "same",
+  "start": 0.91,
+  "end": 1.3
+ },
+ {
+  "text": "code",
+  "start": 1.44,
+  "end": 1.69
+ },
+ {
+  "text": "goes",
+  "start": 1.75,
+  "end": 2.14
+ },
+ {
+  "text": "onto",
+  "start": 2.14,
+  "end": 2.55
+ },
+ {
+  "text": "a",
+  "start": 2.55,
+  "end": 2.65
+ },
+ {
+  "text": "real",
+  "start": 2.65,
+  "end": 3.03
+ },
+ {
+  "text": "chain.",
+  "start": 3.05,
+  "end": 3.6
+ },
+ {
+  "text": "First,",
+  "start": 3.62,
+  "end": 4.12
+ },
+ {
+  "text": "a",
+  "start": 4.12,
+  "end": 4.35
+ },
+ {
+  "text": "local",
+  "start": 4.35,
+  "end": 4.79
+ },
+ {
+  "text": "subtensor,",
+  "start": 4.79,
+  "end": 5.84
+ },
+ {
+  "text": "then",
+  "start": 5.84,
+  "end": 6.05
+ },
+ {
+  "text": "testnet.",
+  "start": 6.11,
+  "end": 6.7
+ }
 ]

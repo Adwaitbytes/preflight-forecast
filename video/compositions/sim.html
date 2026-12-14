@@ -23,8 +23,8 @@
     #sim-hl-end { position: absolute; left: -12px; width: 1360px; height: 40px; border-radius: 8px; background: rgba(86,214,138,.14); }
     #sim-caret { display: inline-block; width: 15px; height: 30px; background: #9db0ff; vertical-align: -6px; }
   </style>
-  <div id="root" data-composition-id="sim" data-width="1920" data-height="1080" data-duration="22.8">
-    <div id="sim-win" class="clip" data-start="0" data-duration="22.8" data-track-index="0">
+  <div id="root" data-composition-id="sim" data-width="1920" data-height="1080" data-duration="26">
+    <div id="sim-win" class="clip" data-start="0" data-duration="26" data-track-index="0">
       <div id="sim-bar"><i></i><i></i><i></i><span>preflight-forecast · 15 Dec 2026</span></div>
       <div id="sim-view">
         <div id="sim-scroll">
@@ -80,39 +80,39 @@
     gsap.set("#sim-hl-end", { y: idx(endRow) * LH });
 
     const typer = { n: 0 };
-    tl.fromTo(typer, { n: 0 }, { n: CMD.length, duration: 1.1, ease: "none", onUpdate: () => { typed.textContent = CMD.slice(0, Math.round(typer.n)); } }, 1.2);
-    tl.fromTo(caret, { opacity: 1 }, { opacity: 0, duration: 0.01 }, 2.45);
+    tl.fromTo(typer, { n: 0 }, { n: CMD.length, duration: 1.1, ease: "none", onUpdate: () => { typed.textContent = CMD.slice(0, Math.round(typer.n)); } }, 1.46);
+    tl.fromTo(caret, { opacity: 1 }, { opacity: 0, duration: 0.01 }, 2.89);
     tl.set(lines, { opacity: 0 }, 0);
     tl.set(["#sim-hl-model", "#sim-hl-end"], { opacity: 0 }, 0);
 
     // Real output, as it printed: the header, then what the validator saw at each cutoff
     const head = lines.slice(0, 4), saw = lines.slice(4, 15), table = lines.slice(15, 27), tail = lines.slice(27);
-    tl.to(head, { opacity: 1, duration: 0.01, stagger: 0.14 }, 2.7);
-    tl.to(saw, { opacity: 1, duration: 0.01, stagger: 0.12 }, 3.6);
+    tl.to(head, { opacity: 1, duration: 0.01, stagger: 0.14 }, 3.11);
+    tl.to(saw, { opacity: 1, duration: 0.01, stagger: 0.12 }, 3.92);
 
     // Scroll to the score table, which prints row by row
-    tl.fromTo("#sim-scroll", { y: 0 }, { y: -15 * LH, duration: 0.7, ease: "power2.inOut" }, 6.3);
-    tl.to(table, { opacity: 1, duration: 0.01, stagger: 0.07 }, 6.8);
+    tl.fromTo("#sim-scroll", { y: 0 }, { y: -15 * LH, duration: 0.7, ease: "power2.inOut" }, 6.56);
+    tl.to(table, { opacity: 1, duration: 0.01, stagger: 0.07 }, 6.97);
 
     // "The honest model takes all the weight"
-    tl.to("#sim-hl-model", { opacity: 1, duration: 0.3 }, 8.5);
-    tl.to("#sim-r-model .wt", { color: "#56d68a", duration: 0.25 }, 8.6);
-    tl.to("#sim-r-model .nm", { color: "#56d68a", duration: 0.25 }, 8.6);
+    tl.to("#sim-hl-model", { opacity: 1, duration: 0.3 }, 9.55);
+    tl.to("#sim-r-model .wt", { color: "#56d68a", duration: 0.25 }, 9.66);
+    tl.to("#sim-r-model .nm", { color: "#56d68a", duration: 0.25 }, 9.66);
 
     // Each attacker turns orange on the word that names it, and its weight reads zero
     const zero = (name, t) => tl.to(["#sim-r-" + name + " .nm", "#sim-r-" + name + " .wt"], { color: "#ff8a4c", duration: 0.2 }, t);
-    zero("persistence", 9.75);
-    zero("lag-copier", 11.05);
-    zero("sybil-1", 11.95); zero("sybil-2", 12.0); zero("sybil-3", 12.05);
-    zero("lazy", 13.15);
-    zero("replayer", 14.2);
-    zero("late", 15.2);
-    tl.to(".ln.row .wt", { fontWeight: 600, duration: 0.2 }, 15.85);
+    zero("persistence", 10.94);
+    zero("lag-copier", 12.41);
+    zero("sybil-1", 13.5); zero("sybil-2", 13.55); zero("sybil-3", 13.6);
+    zero("lazy", 14.98);
+    zero("replayer", 16.26);
+    zero("late", 17.56);
+    tl.to(".ln.row .wt", { fontWeight: 600, duration: 0.2 }, 18.38);
 
     // "A second validator, rebuilt from an empty store": the last lines and the bit-for-bit match
-        tl.to(tail, { opacity: 1, duration: 0.01, stagger: 0.6 }, 17.2);
-    tl.to("#sim-hl-end", { opacity: 1, duration: 0.35 }, 20.3);
-    tl.to(".ln.end2", { color: "#56d68a", duration: 0.3 }, 21.15);
+        tl.to(tail, { opacity: 1, duration: 0.01, stagger: 0.6 }, 19.81);
+    tl.to("#sim-hl-end", { opacity: 1, duration: 0.35 }, 23.46);
+    tl.to(".ln.end2", { color: "#56d68a", duration: 0.3 }, 24.37);
     window.__timelines["sim"] = tl;
   </script>
 </template>

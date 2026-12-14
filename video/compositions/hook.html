@@ -18,16 +18,16 @@
     #hook-tile { position: absolute; left: 809px; top: 389px; width: 302px; height: 302px; border-radius: 0; background: #ff8a4c; }
     .w { display: inline-block; }
   </style>
-  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080" data-duration="13.0">
-    <div id="hook-cam" class="clip" data-start="0" data-duration="13.0" data-track-index="0">
+  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080" data-duration="15.6">
+    <div id="hook-cam" class="clip" data-start="0" data-duration="15.6" data-track-index="0">
       <canvas id="hook-field" width="3480" height="1276"></canvas>
     </div>
-    <p id="hook-clock" class="clip" data-start="0" data-duration="13.0" data-track-index="1">MAINNET · BLOCK <b id="hook-block">9,621,900</b> · DAY <b id="hook-day">0.0</b> OF 7</p>
-    <p id="hook-count" class="clip" data-start="0" data-duration="13.0" data-track-index="2">0</p>
-    <p id="hook-count-sub" class="clip" data-start="0" data-duration="13.0" data-track-index="3"><span class="w">seats</span> <span class="w">changed</span> <span class="w">hands</span> <span class="w m">of</span> <span class="w m">32,729</span></p>
-    <p id="hook-burn" class="clip" data-start="0" data-duration="13.0" data-track-index="4"><span class="w">Each</span> <span class="w">one</span> <span class="w">a</span> <span class="w">registration</span> <span class="w">burn,</span> <span class="w"><em>lost</em></span></p>
-    <p id="hook-label" class="clip" data-start="0" data-duration="13.0" data-track-index="5">SN 61 · UID 6 · replaced at block 9,642,600</p>
-    <div id="hook-tile" class="clip" data-start="12.35" data-duration="0.65" data-track-index="6"></div>
+    <p id="hook-clock" class="clip" data-start="0" data-duration="15.6" data-track-index="1">MAINNET · BLOCK <b id="hook-block">9,621,900</b> · DAY <b id="hook-day">0.0</b> OF 7</p>
+    <p id="hook-count" class="clip" data-start="0" data-duration="15.6" data-track-index="2">0</p>
+    <p id="hook-count-sub" class="clip" data-start="0" data-duration="15.6" data-track-index="3"><span class="w">seats</span> <span class="w">changed</span> <span class="w">hands</span> <span class="w m">of</span> <span class="w m">32,729</span></p>
+    <p id="hook-burn" class="clip" data-start="0" data-duration="15.6" data-track-index="4"><span class="w">Each</span> <span class="w">one</span> <span class="w">a</span> <span class="w">registration</span> <span class="w">burn,</span> <span class="w"><em>lost</em></span></p>
+    <p id="hook-label" class="clip" data-start="0" data-duration="15.6" data-track-index="5">SN 61 · UID 6 · replaced at block 9,642,600</p>
+    <div id="hook-tile" class="clip" data-start="14.96" data-duration="0.64" data-track-index="6"></div>
   </div>
   <script>
     // One real mainnet week: blocks 9,621,900 to 9,672,300, 3-hour snapshots (backtest/data/raw).
@@ -72,16 +72,16 @@
     tl.set("#hook-cam", { x: 0, y: 0, scale: 1 }, 0);
 
     // The week plays: every seat that changed hands turns orange at its real 3-hour step; the count lands on "5,698"
-    tl.fromTo(state, { week: 0 }, { week: 1, duration: 5.2, ease: "power1.inOut", onUpdate: draw }, 0.5);
-    tl.fromTo("#hook-count-sub .w", blurIn, { ...sharp, stagger: 0.08 }, 7.1);
-    tl.fromTo("#hook-burn .w", blurIn, { ...sharp, stagger: 0.09 }, 9.35);
+    tl.fromTo(state, { week: 0 }, { week: 1, duration: 7.0, ease: "power1.inOut", onUpdate: draw }, 0.64);
+    tl.fromTo("#hook-count-sub .w", blurIn, { ...sharp, stagger: 0.08 }, 9.2);
+    tl.fromTo("#hook-burn .w", blurIn, { ...sharp, stagger: 0.09 }, 11.34);
 
     // Dive into one replaced seat: SN 61 UID 6
-    tl.fromTo("#hook-label", { x: pickX + 18, y: pickY - 54, opacity: 0 }, { x: pickX + 18, y: pickY - 54, opacity: 1, duration: 0.3, ease: "power2.out" }, 9.9);
-    tl.to(["#hook-clock", "#hook-count", "#hook-count-sub", "#hook-burn", "#hook-label"], { opacity: 0, filter: "blur(6px)", duration: 0.3, ease: "power3.in" }, 11.75);
+    tl.fromTo("#hook-label", { x: pickX + 18, y: pickY - 54, opacity: 0 }, { x: pickX + 18, y: pickY - 54, opacity: 1, duration: 0.3, ease: "power2.out" }, 12.05);
+    tl.to(["#hook-clock", "#hook-count", "#hook-count-sub", "#hook-burn", "#hook-label"], { opacity: 0, filter: "blur(6px)", duration: 0.3, ease: "power3.in" }, 14.37);
     const zoomTo = (s) => ({ scale: s, x: 960 - pickX * s, y: 540 - pickY * s });
-    tl.fromTo("#hook-cam", { scale: 1, x: 0, y: 0 }, { ...zoomTo(84), duration: 1.25, ease: "power3.in" }, 11.75);
-    tl.fromTo("#hook-tile", { opacity: 0 }, { opacity: 1, duration: 0.12, ease: "none" }, 12.35);
+    tl.fromTo("#hook-cam", { scale: 1, x: 0, y: 0 }, { ...zoomTo(84), duration: 1.22, ease: "power3.in" }, 14.37);
+    tl.fromTo("#hook-tile", { opacity: 0 }, { opacity: 1, duration: 0.12, ease: "none" }, 14.96);
     draw();
     window.__timelines["hook"] = tl;
   </script>

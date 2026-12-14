@@ -26,10 +26,10 @@
     #ln-facts .m { color: rgba(255,255,255,.62); }
   </style>
   <!-- Every line below is copied from docs/LOCALNET_RUN.md ("Real output"), the run of 15 December 2026. -->
-  <div id="root" data-composition-id="localnet" data-width="1920" data-height="1080" data-duration="10.0">
-    <p id="ln-title" class="clip" data-start="0" data-duration="10.0" data-track-index="1">On a real <span class="serif">chain</span></p>
-    <p id="ln-cap" class="clip" data-start="0" data-duration="10.0" data-track-index="2">local subtensor chain, mainnet state replayed; testnet deployment next</p>
-    <div id="ln-win" class="clip" data-start="0" data-duration="10.0" data-track-index="3">
+  <div id="root" data-composition-id="localnet" data-width="1920" data-height="1080" data-duration="11">
+    <p id="ln-title" class="clip" data-start="0" data-duration="11" data-track-index="1">On a real <span class="serif">chain</span></p>
+    <p id="ln-cap" class="clip" data-start="0" data-duration="11" data-track-index="2">local subtensor chain, mainnet state replayed; testnet deployment next</p>
+    <div id="ln-win" data-hold class="clip" data-start="0" data-duration="11" data-track-index="3">
       <div id="ln-bar"><i></i><i></i><i></i><span>localnet · netuid 2 · 5 committed rounds</span></div>
       <div id="ln-body">
         <div id="ln-hl"></div>
@@ -47,7 +47,7 @@
         <p class="ln" id="ln-d">done in 31.1 min</p>
       </div>
     </div>
-    <p id="ln-facts" class="clip" data-start="0" data-duration="10.0" data-track-index="4">20 of 20 sealed payloads opened<span class="d">·</span>replayer rejected (S6) in all 5 rounds<span class="d">·</span><span class="m">weights by commit-reveal</span></p>
+    <p id="ln-facts" class="clip" data-start="0" data-duration="11" data-track-index="4">20 of 20 sealed payloads opened<span class="d">·</span>replayer rejected (S6) in all 5 rounds<span class="d">·</span><span class="m">weights by commit-reveal</span></p>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
@@ -58,23 +58,23 @@
     const lines = Array.from(document.querySelectorAll("#ln-body .ln"));
     gsap.set("#ln-hl", { y: 2 * 40 });
 
-    tl.fromTo("#ln-title", blurIn, sharp, 0.1);
-    tl.fromTo("#ln-win", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power1.out" }, 0.4);
+    tl.fromTo("#ln-title", blurIn, sharp, 0.12);
+    tl.fromTo("#ln-win", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power1.out" }, 0.48);
     const typer = { n: 0 };
-    tl.fromTo(typer, { n: 0 }, { n: CMD.length, duration: 1.0, ease: "none", onUpdate: () => { typed.textContent = CMD.slice(0, Math.round(typer.n)); } }, 0.6);
+    tl.fromTo(typer, { n: 0 }, { n: CMD.length, duration: 1.0, ease: "none", onUpdate: () => { typed.textContent = CMD.slice(0, Math.round(typer.n)); } }, 0.73);
     tl.set(lines, { opacity: 0 }, 0);
     tl.set("#ln-hl", { opacity: 0 }, 0);
 
     // The score table from the validator's store, then the chain's own answer
-    tl.to(lines.slice(0, 6), { opacity: 1, duration: 0.01, stagger: 0.1 }, 1.8);
-    tl.fromTo("#ln-cap", blurIn, sharp, 2.0);
-    tl.to("#ln-hl", { opacity: 1, duration: 0.3 }, 2.7);
-    tl.to(["#ln-r-model .nm", "#ln-r-model .wt"], { color: "#56d68a", duration: 0.25 }, 2.7);
+    tl.to(lines.slice(0, 6), { opacity: 1, duration: 0.01, stagger: 0.1 }, 2.18);
+    tl.fromTo("#ln-cap", blurIn, sharp, 2.42);
+    tl.to("#ln-hl", { opacity: 1, duration: 0.3 }, 3.27);
+    tl.to(["#ln-r-model .nm", "#ln-r-model .wt"], { color: "#56d68a", duration: 0.25 }, 3.27);
     ["persistence", "copier", "lazy", "replayer"].forEach((m, i) =>
-      tl.to(["#ln-r-" + m + " .nm", "#ln-r-" + m + " .wt"], { color: "#ff8a4c", duration: 0.2 }, 3.3 + i * 0.25));
-    tl.to(lines.slice(6), { opacity: 1, duration: 0.01, stagger: 0.45 }, 4.6);
-    tl.to("#ln-v", { color: "#56d68a", duration: 0.3 }, 6.4);
-    tl.fromTo("#ln-facts", blurIn, sharp, 5.7);
+      tl.to(["#ln-r-" + m + " .nm", "#ln-r-" + m + " .wt"], { color: "#ff8a4c", duration: 0.2 }, 3.9 + i * 0.25));
+    tl.to(lines.slice(6), { opacity: 1, duration: 0.01, stagger: 0.45 }, 5.28);
+    tl.to("#ln-v", { color: "#56d68a", duration: 0.3 }, 7.14);
+    tl.fromTo("#ln-facts", blurIn, sharp, 6.39);
     window.__timelines["localnet"] = tl;
   </script>
 </template>

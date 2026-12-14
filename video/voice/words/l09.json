@@ -1,122 +1,102 @@
 [
-  {
-    "text": "Then",
-    "start": 0.04,
-    "end": 0.27,
-    "id": "w0"
-  },
-  {
-    "text": "we",
-    "start": 0.27,
-    "end": 0.37,
-    "id": "w1"
-  },
-  {
-    "text": "tried",
-    "start": 0.4,
-    "end": 0.73,
-    "id": "w2"
-  },
-  {
-    "text": "to",
-    "start": 0.73,
-    "end": 0.85,
-    "id": "w3"
-  },
-  {
-    "text": "cheat",
-    "start": 0.85,
-    "end": 1.05,
-    "id": "w4"
-  },
-  {
-    "text": "it.",
-    "start": 1.13,
-    "end": 1.56,
-    "id": "w5"
-  },
-  {
-    "text": "The",
-    "start": 1.6,
-    "end": 1.78,
-    "id": "w6"
-  },
-  {
-    "text": "simulator",
-    "start": 1.78,
-    "end": 2.44,
-    "id": "w7"
-  },
-  {
-    "text": "runs",
-    "start": 2.44,
-    "end": 2.61,
-    "id": "w8"
-  },
-  {
-    "text": "the",
-    "start": 2.69,
-    "end": 2.97,
-    "id": "w9"
-  },
-  {
-    "text": "real",
-    "start": 3.17,
-    "end": 3.25,
-    "id": "w10"
-  },
-  {
-    "text": "minor",
-    "start": 3.32,
-    "end": 3.66,
-    "id": "w11"
-  },
-  {
-    "text": "and",
-    "start": 3.66,
-    "end": 3.84,
-    "id": "w12"
-  },
-  {
-    "text": "validator",
-    "start": 3.84,
-    "end": 4.32,
-    "id": "w13"
-  },
-  {
-    "text": "code",
-    "start": 4.32,
-    "end": 4.96,
-    "id": "w14"
-  },
-  {
-    "text": "on",
-    "start": 5,
-    "end": 5.14,
-    "id": "w15"
-  },
-  {
-    "text": "those",
-    "start": 5.14,
-    "end": 5.58,
-    "id": "w16"
-  },
-  {
-    "text": "same",
-    "start": 5.63,
-    "end": 5.9,
-    "id": "w17"
-  },
-  {
-    "text": "mainnet",
-    "start": 5.98,
-    "end": 6.61,
-    "id": "w18"
-  },
-  {
-    "text": "panels.",
-    "start": 6.61,
-    "end": 7.48,
-    "id": "w19"
-  }
+ {
+  "text": "Then",
+  "start": 0,
+  "end": 0.35
+ },
+ {
+  "text": "we",
+  "start": 0.35,
+  "end": 0.37
+ },
+ {
+  "text": "tried",
+  "start": 0.53,
+  "end": 0.94
+ },
+ {
+  "text": "to",
+  "start": 1.01,
+  "end": 1.12
+ },
+ {
+  "text": "cheat",
+  "start": 1.12,
+  "end": 1.35
+ },
+ {
+  "text": "it.",
+  "start": 1.55,
+  "end": 2.02
+ },
+ {
+  "text": "The",
+  "start": 2.03,
+  "end": 2.25
+ },
+ {
+  "text": "simulator",
+  "start": 2.25,
+  "end": 2.94
+ },
+ {
+  "text": "runs",
+  "start": 2.94,
+  "end": 3.23
+ },
+ {
+  "text": "the",
+  "start": 3.23,
+  "end": 3.41
+ },
+ {
+  "text": "real",
+  "start": 3.48,
+  "end": 3.77
+ },
+ {
+  "text": "minor",
+  "start": 4.05,
+  "end": 4.18
+ },
+ {
+  "text": "and",
+  "start": 4.18,
+  "end": 4.32
+ },
+ {
+  "text": "validator",
+  "start": 4.32,
+  "end": 4.87
+ },
+ {
+  "text": "code",
+  "start": 4.87,
+  "end": 5.33
+ },
+ {
+  "text": "on",
+  "start": 5.41,
+  "end": 5.55
+ },
+ {
+  "text": "those",
+  "start": 5.55,
+  "end": 5.77
+ },
+ {
+  "text": "same",
+  "start": 5.93,
+  "end": 6.23
+ },
+ {
+  "text": "mainnet",
+  "start": 6.23,
+  "end": 6.75
+ },
+ {
+  "text": "panels.",
+  "start": 6.75,
+  "end": 7.48
+ }
 ]

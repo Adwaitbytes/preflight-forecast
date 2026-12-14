@@ -29,14 +29,14 @@
     #reveal-registry { position: absolute; left: 144px; top: 900px; font-size: 30px; line-height: 40px; color: rgba(255,255,255,.62); white-space: nowrap; }
     #reveal-registry b { color: #fff; font-weight: 500; }
   </style>
-  <div id="root" data-composition-id="reveal" data-width="1920" data-height="1080" data-duration="8.6">
-    <p id="reveal-title" class="clip" data-start="0" data-duration="8.6" data-track-index="1"><span class="w">Preflight</span> <span class="w serif">Forecast</span></p>
-    <p id="reveal-sub" class="clip" data-start="0" data-duration="8.6" data-track-index="2">a Bittensor subnet that sells one number</p>
-    <div id="reveal-tile" class="clip" data-start="0" data-duration="8.6" data-track-index="3"></div>
-    <p id="reveal-seat" class="clip mono" data-start="0" data-duration="8.6" data-track-index="4"><b>SN 61 · UID 6</b></p>
-    <p id="reveal-q7" class="clip reveal-q" data-start="0" data-duration="8.6" data-track-index="5">P( pruned within <span class="h">7 days<span id="reveal-u7"></span></span> ) =<span class="reveal-slot"></span></p>
-    <p id="reveal-slotnote" class="clip" data-start="0" data-duration="8.6" data-track-index="6">each miner's sealed forecast</p>
-    <p id="reveal-q1" class="clip reveal-q" data-start="0" data-duration="8.6" data-track-index="7">P( pruned within 1 day ) =<span class="reveal-slot"></span></p>
+  <div id="root" data-composition-id="reveal" data-width="1920" data-height="1080" data-duration="9.2">
+    <p id="reveal-title" class="clip" data-start="0" data-duration="9.2" data-track-index="1"><span class="w">Preflight</span> <span class="w serif">Forecast</span></p>
+    <p id="reveal-sub" class="clip" data-start="0" data-duration="9.2" data-track-index="2">a Bittensor subnet that sells one number</p>
+    <div id="reveal-tile" class="clip" data-start="0" data-duration="9.2" data-track-index="3"></div>
+    <p id="reveal-seat" class="clip mono" data-start="0" data-duration="9.2" data-track-index="4"><b>SN 61 · UID 6</b></p>
+    <p id="reveal-q7" class="clip reveal-q" data-start="0" data-duration="9.2" data-track-index="5">P( pruned within <span class="h">7 days<span id="reveal-u7"></span></span> ) =<span class="reveal-slot"></span></p>
+    <p id="reveal-slotnote" class="clip" data-start="0" data-duration="9.2" data-track-index="6">each miner's sealed forecast</p>
+    <p id="reveal-q1" class="clip reveal-q" data-start="0" data-duration="9.2" data-track-index="7">P( pruned within 1 day ) =<span class="reveal-slot"></span></p>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
@@ -45,13 +45,13 @@
 
     // The replaced seat from the hook is carried in and becomes the subject of the question
     tl.fromTo("#reveal-tile", { x: 0, y: 0, scale: 1, borderRadius: 0 }, { x: 144 - 809, y: 470 - 389, scale: 190 / 302, borderRadius: 40, duration: 0.85, ease: "expo.out" }, 0);
-    tl.fromTo("#reveal-title .w", blurIn, { ...sharp, stagger: 0.6 }, 0.42);
-    tl.fromTo("#reveal-sub", blurIn, { ...sharp, duration: 0.25 }, 1.9);
-    tl.fromTo("#reveal-q7", blurIn, { ...sharp, duration: 0.3 }, 3.7);
-    tl.fromTo("#reveal-slotnote", blurIn, { ...sharp, duration: 0.25 }, 4.2);
-    tl.fromTo("#reveal-seat", blurIn, { ...sharp, duration: 0.25 }, 4.8);
-    tl.fromTo("#reveal-u7", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "expo.out" }, 6.15);
-    tl.fromTo("#reveal-q1", blurIn, { ...sharp, duration: 0.3 }, 6.9);
+    tl.fromTo("#reveal-title .w", blurIn, { ...sharp, stagger: 0.8 }, 0.39);
+    tl.fromTo("#reveal-sub", blurIn, { ...sharp, duration: 0.25 }, 1.96);
+    tl.fromTo("#reveal-q7", blurIn, { ...sharp, duration: 0.3 }, 4.13);
+    tl.fromTo("#reveal-slotnote", blurIn, { ...sharp, duration: 0.25 }, 4.79);
+    tl.fromTo("#reveal-seat", blurIn, { ...sharp, duration: 0.25 }, 5.52);
+    tl.fromTo("#reveal-u7", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "expo.out" }, 6.59);
+    tl.fromTo("#reveal-q1", blurIn, { ...sharp, duration: 0.3 }, 7.55);
     window.__timelines["reveal"] = tl;
   </script>
 </template>

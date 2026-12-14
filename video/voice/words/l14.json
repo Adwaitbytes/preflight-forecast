@@ -1,188 +1,147 @@
 [
-  {
-    "text": "forecasts",
-    "start": 0.12,
-    "end": 0.77,
-    "id": "w0"
-  },
-  {
-    "text": "ship",
-    "start": 0.77,
-    "end": 1.11,
-    "id": "w1"
-  },
-  {
-    "text": "inside",
-    "start": 1.11,
-    "end": 1.6,
-    "id": "w2"
-  },
-  {
-    "text": "per",
-    "start": 1.69,
-    "end": 1.77,
-    "id": "w3"
-  },
-  {
-    "text": "flight,",
-    "start": 1.87,
-    "end": 2.47,
-    "id": "w4"
-  },
-  {
-    "text": "which",
-    "start": 2.47,
-    "end": 2.6,
-    "id": "w5"
-  },
-  {
-    "text": "already",
-    "start": 2.6,
-    "end": 2.9,
-    "id": "w6"
-  },
-  {
-    "text": "has",
-    "start": 2.9,
-    "end": 3.08,
-    "id": "w7"
-  },
-  {
-    "text": "a",
-    "start": 3.08,
-    "end": 3.15,
-    "id": "w8"
-  },
-  {
-    "text": "site,",
-    "start": 3.21,
-    "end": 3.78,
-    "id": "w9"
-  },
-  {
-    "text": "and",
-    "start": 3.82,
-    "end": 4.16,
-    "id": "w10"
-  },
-  {
-    "text": "a",
-    "start": 4.16,
-    "end": 4.28,
-    "id": "w11"
-  },
-  {
-    "text": "PI,",
-    "start": 4.28,
-    "end": 4.55,
-    "id": "w12"
-  },
-  {
-    "text": "an",
-    "start": 4.88,
-    "end": 5.2,
-    "id": "w13"
-  },
-  {
-    "text": "MCP",
-    "start": 5.2,
-    "end": 5.8,
-    "id": "w14"
-  },
-  {
-    "text": "server,",
-    "start": 5.8,
-    "end": 6.22,
-    "id": "w15"
-  },
-  {
-    "text": "and",
-    "start": 6.37,
-    "end": 6.44,
-    "id": "w16"
-  },
-  {
-    "text": "a",
-    "start": 6.44,
-    "end": 6.48,
-    "id": "w17"
-  },
-  {
-    "text": "telegram",
-    "start": 6.6,
-    "end": 7.41,
-    "id": "w18"
-  },
-  {
-    "text": "bot.",
-    "start": 7.5,
-    "end": 8.22,
-    "id": "w19"
-  },
-  {
-    "text": "One",
-    "start": 8.34,
-    "end": 8.38,
-    "id": "w20"
-  },
-  {
-    "text": "outside",
-    "start": 8.38,
-    "end": 8.72,
-    "id": "w21"
-  },
-  {
-    "text": "integration",
-    "start": 8.86,
-    "end": 9.38,
-    "id": "w22"
-  },
-  {
-    "text": "has",
-    "start": 9.38,
-    "end": 9.47,
-    "id": "w23"
-  },
-  {
-    "text": "called",
-    "start": 9.59,
-    "end": 9.82,
-    "id": "w24"
-  },
-  {
-    "text": "it",
-    "start": 9.91,
-    "end": 9.98,
-    "id": "w25"
-  },
-  {
-    "text": "about",
-    "start": 9.98,
-    "end": 10.25,
-    "id": "w26"
-  },
-  {
-    "text": "2,000",
-    "start": 10.25,
-    "end": 11.02,
-    "id": "w27"
-  },
-  {
-    "text": "times",
-    "start": 11.02,
-    "end": 11.29,
-    "id": "w28"
-  },
-  {
-    "text": "since",
-    "start": 11.29,
-    "end": 11.56,
-    "id": "w29"
-  },
-  {
-    "text": "November.",
-    "start": 11.56,
-    "end": 12.23,
-    "id": "w30"
-  }
+ {
+  "text": "forecasts",
+  "start": 0.09,
+  "end": 0.8
+ },
+ {
+  "text": "ship",
+  "start": 0.8,
+  "end": 1.08
+ },
+ {
+  "text": "inside",
+  "start": 1.19,
+  "end": 1.68
+ },
+ {
+  "text": "preflight,",
+  "start": 1.68,
+  "end": 2.52
+ },
+ {
+  "text": "which",
+  "start": 2.55,
+  "end": 2.88
+ },
+ {
+  "text": "already",
+  "start": 2.88,
+  "end": 3.16
+ },
+ {
+  "text": "has",
+  "start": 3.16,
+  "end": 3.36
+ },
+ {
+  "text": "a",
+  "start": 3.36,
+  "end": 3.4
+ },
+ {
+  "text": "site,",
+  "start": 3.4,
+  "end": 4.1
+ },
+ {
+  "text": "an",
+  "start": 4.13,
+  "end": 4.49
+ },
+ {
+  "text": "API,",
+  "start": 4.55,
+  "end": 5.46
+ },
+ {
+  "text": "an",
+  "start": 5.47,
+  "end": 5.58
+ },
+ {
+  "text": "MCP",
+  "start": 5.64,
+  "end": 6.24
+ },
+ {
+  "text": "server,",
+  "start": 6.24,
+  "end": 7.14
+ },
+ {
+  "text": "and",
+  "start": 7.14,
+  "end": 7.36
+ },
+ {
+  "text": "a",
+  "start": 7.36,
+  "end": 7.43
+ },
+ {
+  "text": "telegram",
+  "start": 7.45,
+  "end": 7.96
+ },
+ {
+  "text": "bot.",
+  "start": 8.05,
+  "end": 9.32
+ },
+ {
+  "text": "One",
+  "start": 9.41,
+  "end": 9.47
+ },
+ {
+  "text": "outside",
+  "start": 9.47,
+  "end": 9.82
+ },
+ {
+  "text": "integration",
+  "start": 9.82,
+  "end": 10.38
+ },
+ {
+  "text": "has",
+  "start": 10.38,
+  "end": 10.53
+ },
+ {
+  "text": "called",
+  "start": 10.53,
+  "end": 10.83
+ },
+ {
+  "text": "it",
+  "start": 10.83,
+  "end": 10.93
+ },
+ {
+  "text": "about",
+  "start": 10.93,
+  "end": 11.03
+ },
+ {
+  "text": "2,000",
+  "start": 11.17,
+  "end": 11.88
+ },
+ {
+  "text": "times",
+  "start": 11.88,
+  "end": 12.13
+ },
+ {
+  "text": "since",
+  "start": 12.13,
+  "end": 12.38
+ },
+ {
+  "text": "November.",
+  "start": 12.38,
+  "end": 12.99
+ }
 ]

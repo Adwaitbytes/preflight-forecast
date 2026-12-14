@@ -1,164 +1,137 @@
 [
-  {
-    "text": "On",
-    "start": 0.05,
-    "end": 0.14,
-    "id": "w0"
-  },
-  {
-    "text": "7-day",
-    "start": 0.14,
-    "end": 0.63,
-    "id": "w1"
-  },
-  {
-    "text": "prune",
-    "start": 0.63,
-    "end": 0.98,
-    "id": "w2"
-  },
-  {
-    "text": "risk,",
-    "start": 0.98,
-    "end": 1.35,
-    "id": "w3"
-  },
-  {
-    "text": "the",
-    "start": 1.52,
-    "end": 1.63,
-    "id": "w4"
-  },
-  {
-    "text": "chain's",
-    "start": 1.63,
-    "end": 2.01,
-    "id": "w5"
-  },
-  {
-    "text": "own",
-    "start": 2.03,
-    "end": 2.2,
-    "id": "w6"
-  },
-  {
-    "text": "pruning",
-    "start": 2.2,
-    "end": 2.6,
-    "id": "w7"
-  },
-  {
-    "text": "rule",
-    "start": 2.6,
-    "end": 2.87,
-    "id": "w8"
-  },
-  {
-    "text": "reaches",
-    "start": 2.87,
-    "end": 3.23,
-    "id": "w9"
-  },
-  {
-    "text": "a",
-    "start": 3.23,
-    "end": 3.32,
-    "id": "w10"
-  },
-  {
-    "text": "briar",
-    "start": 3.32,
-    "end": 3.75,
-    "id": "w11"
-  },
-  {
-    "text": "skill",
-    "start": 3.75,
-    "end": 4.19,
-    "id": "w12"
-  },
-  {
-    "text": "of",
-    "start": 4.19,
-    "end": 4.36,
-    "id": "w13"
-  },
-  {
-    "text": "0.16.",
-    "start": 4.36,
-    "end": 5.84,
-    "id": "w14"
-  },
-  {
-    "text": "Logistic",
-    "start": 5.89,
-    "end": 6.49,
-    "id": "w15"
-  },
-  {
-    "text": "regression,",
-    "start": 6.49,
-    "end": 7.47,
-    "id": "w16"
-  },
-  {
-    "text": "0.31.",
-    "start": 7.47,
-    "end": 8.71,
-    "id": "w17"
-  },
-  {
-    "text": "Gradient",
-    "start": 8.77,
-    "end": 9.32,
-    "id": "w18"
-  },
-  {
-    "text": "boosting,",
-    "start": 9.32,
-    "end": 10.07,
-    "id": "w19"
-  },
-  {
-    "text": "0.41.",
-    "start": 10.24,
-    "end": 11.24,
-    "id": "w20"
-  },
-  {
-    "text": "That",
-    "start": 11.29,
-    "end": 11.42,
-    "id": "w21"
-  },
-  {
-    "text": "gap",
-    "start": 11.54,
-    "end": 11.63,
-    "id": "w22"
-  },
-  {
-    "text": "is",
-    "start": 11.67,
-    "end": 11.78,
-    "id": "w23"
-  },
-  {
-    "text": "where",
-    "start": 11.78,
-    "end": 11.96,
-    "id": "w24"
-  },
-  {
-    "text": "miners",
-    "start": 12.09,
-    "end": 12.44,
-    "id": "w25"
-  },
-  {
-    "text": "compete.",
-    "start": 12.44,
-    "end": 13.08,
-    "id": "w26"
-  }
+ {
+  "text": "On",
+  "start": 0.08,
+  "end": 0.17
+ },
+ {
+  "text": "7-day",
+  "start": 0.17,
+  "end": 0.75
+ },
+ {
+  "text": "prune",
+  "start": 0.75,
+  "end": 1.17
+ },
+ {
+  "text": "risk,",
+  "start": 1.17,
+  "end": 1.51
+ },
+ {
+  "text": "the",
+  "start": 1.78,
+  "end": 1.91
+ },
+ {
+  "text": "chain's",
+  "start": 1.91,
+  "end": 2.41
+ },
+ {
+  "text": "own",
+  "start": 2.41,
+  "end": 2.62
+ },
+ {
+  "text": "pruning",
+  "start": 2.62,
+  "end": 3.12
+ },
+ {
+  "text": "rule",
+  "start": 3.12,
+  "end": 3.39
+ },
+ {
+  "text": "reaches",
+  "start": 3.49,
+  "end": 3.73
+ },
+ {
+  "text": "a",
+  "start": 3.78,
+  "end": 4.04
+ },
+ {
+  "text": "briar",
+  "start": 4.04,
+  "end": 4.39
+ },
+ {
+  "text": "scale",
+  "start": 4.42,
+  "end": 4.8
+ },
+ {
+  "text": "of",
+  "start": 4.8,
+  "end": 5.15
+ },
+ {
+  "text": "0.16.",
+  "start": 5.35,
+  "end": 6.76
+ },
+ {
+  "text": "Logistic",
+  "start": 6.84,
+  "end": 7.35
+ },
+ {
+  "text": "regression,",
+  "start": 7.35,
+  "end": 8.19
+ },
+ {
+  "text": "0.31.",
+  "start": 8.23,
+  "end": 9.38
+ },
+ {
+  "text": "Gradient",
+  "start": 9.46,
+  "end": 10.08
+ },
+ {
+  "text": "boosting,",
+  "start": 10.08,
+  "end": 10.87
+ },
+ {
+  "text": "0.41.",
+  "start": 11.15,
+  "end": 12.32
+ },
+ {
+  "text": "That",
+  "start": 12.4,
+  "end": 12.58
+ },
+ {
+  "text": "gap",
+  "start": 12.61,
+  "end": 12.81
+ },
+ {
+  "text": "is",
+  "start": 12.81,
+  "end": 12.95
+ },
+ {
+  "text": "where",
+  "start": 12.95,
+  "end": 13.16
+ },
+ {
+  "text": "miners",
+  "start": 13.3,
+  "end": 13.7
+ },
+ {
+  "text": "compete.",
+  "start": 13.7,
+  "end": 14.44
+ }
 ]

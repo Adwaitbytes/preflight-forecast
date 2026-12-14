@@ -1,128 +1,107 @@
 [
-  {
-    "text": "When",
-    "start": 0.03,
-    "end": 0.3,
-    "id": "w0"
-  },
-  {
-    "text": "DRAND",
-    "start": 0.3,
-    "end": 0.65,
-    "id": "w1"
-  },
-  {
-    "text": "publishes",
-    "start": 0.67,
-    "end": 1.35,
-    "id": "w2"
-  },
-  {
-    "text": "the",
-    "start": 1.35,
-    "end": 1.57,
-    "id": "w3"
-  },
-  {
-    "text": "round,",
-    "start": 1.57,
-    "end": 2.07,
-    "id": "w4"
-  },
-  {
-    "text": "the",
-    "start": 2.07,
-    "end": 2.21,
-    "id": "w5"
-  },
-  {
-    "text": "validator",
-    "start": 2.21,
-    "end": 2.64,
-    "id": "w6"
-  },
-  {
-    "text": "decrypts",
-    "start": 2.64,
-    "end": 3.06,
-    "id": "w7"
-  },
-  {
-    "text": "them",
-    "start": 3.15,
-    "end": 3.3,
-    "id": "w8"
-  },
-  {
-    "text": "locally.",
-    "start": 3.3,
-    "end": 4.38,
-    "id": "w9"
-  },
-  {
-    "text": "Once",
-    "start": 4.41,
-    "end": 4.68,
-    "id": "w10"
-  },
-  {
-    "text": "the",
-    "start": 4.68,
-    "end": 4.9,
-    "id": "w11"
-  },
-  {
-    "text": "horizon",
-    "start": 4.9,
-    "end": 5.43,
-    "id": "w12"
-  },
-  {
-    "text": "passes,",
-    "start": 5.43,
-    "end": 6.06,
-    "id": "w13"
-  },
-  {
-    "text": "the",
-    "start": 6.06,
-    "end": 6.08,
-    "id": "w14"
-  },
-  {
-    "text": "chain",
-    "start": 6.4,
-    "end": 6.49,
-    "id": "w15"
-  },
-  {
-    "text": "itself",
-    "start": 6.5,
-    "end": 6.81,
-    "id": "w16"
-  },
-  {
-    "text": "says",
-    "start": 6.81,
-    "end": 7.02,
-    "id": "w17"
-  },
-  {
-    "text": "who",
-    "start": 7.02,
-    "end": 7.12,
-    "id": "w18"
-  },
-  {
-    "text": "was",
-    "start": 7.18,
-    "end": 7.32,
-    "id": "w19"
-  },
-  {
-    "text": "pruned.",
-    "start": 7.38,
-    "end": 7.84,
-    "id": "w20"
-  }
+ {
+  "text": "When",
+  "start": 0.01,
+  "end": 0.32
+ },
+ {
+  "text": "Drand",
+  "start": 0.32,
+  "end": 0.63
+ },
+ {
+  "text": "publishes",
+  "start": 0.75,
+  "end": 1.42
+ },
+ {
+  "text": "the",
+  "start": 1.42,
+  "end": 1.66
+ },
+ {
+  "text": "round,",
+  "start": 1.66,
+  "end": 2.08
+ },
+ {
+  "text": "the",
+  "start": 2.09,
+  "end": 2.29
+ },
+ {
+  "text": "validator",
+  "start": 2.29,
+  "end": 2.92
+ },
+ {
+  "text": "decrypts",
+  "start": 2.92,
+  "end": 3.49
+ },
+ {
+  "text": "them",
+  "start": 3.49,
+  "end": 3.77
+ },
+ {
+  "text": "locally.",
+  "start": 3.77,
+  "end": 4.52
+ },
+ {
+  "text": "Once",
+  "start": 4.53,
+  "end": 4.87
+ },
+ {
+  "text": "the",
+  "start": 4.87,
+  "end": 5.11
+ },
+ {
+  "text": "horizon",
+  "start": 5.13,
+  "end": 5.74
+ },
+ {
+  "text": "passes,",
+  "start": 5.74,
+  "end": 6.32
+ },
+ {
+  "text": "the",
+  "start": 6.47,
+  "end": 6.67
+ },
+ {
+  "text": "chain",
+  "start": 6.67,
+  "end": 7.02
+ },
+ {
+  "text": "itself",
+  "start": 7.02,
+  "end": 7.44
+ },
+ {
+  "text": "says",
+  "start": 7.44,
+  "end": 7.71
+ },
+ {
+  "text": "who",
+  "start": 7.75,
+  "end": 7.93
+ },
+ {
+  "text": "was",
+  "start": 7.93,
+  "end": 8.14
+ },
+ {
+  "text": "pruned.",
+  "start": 8.14,
+  "end": 8.8
+ }
 ]

@@ -1,164 +1,137 @@
 [
-  {
-    "text": "the",
-    "start": 0.05,
-    "end": 0.22,
-    "id": "w0"
-  },
-  {
-    "text": "honest",
-    "start": 0.22,
-    "end": 0.66,
-    "id": "w1"
-  },
-  {
-    "text": "model",
-    "start": 0.66,
-    "end": 1,
-    "id": "w2"
-  },
-  {
-    "text": "takes",
-    "start": 1.04,
-    "end": 1.4,
-    "id": "w3"
-  },
-  {
-    "text": "all",
-    "start": 1.4,
-    "end": 1.62,
-    "id": "w4"
-  },
-  {
-    "text": "the",
-    "start": 1.62,
-    "end": 1.8,
-    "id": "w5"
-  },
-  {
-    "text": "weight.",
-    "start": 1.8,
-    "end": 2.37,
-    "id": "w6"
-  },
-  {
-    "text": "The",
-    "start": 2.37,
-    "end": 2.52,
-    "id": "w7"
-  },
-  {
-    "text": "baseline",
-    "start": 2.52,
-    "end": 3.05,
-    "id": "w8"
-  },
-  {
-    "text": "copier,",
-    "start": 3.05,
-    "end": 3.6,
-    "id": "w9"
-  },
-  {
-    "text": "the",
-    "start": 3.6,
-    "end": 3.82,
-    "id": "w10"
-  },
-  {
-    "text": "lag",
-    "start": 3.82,
-    "end": 3.98,
-    "id": "w11"
-  },
-  {
-    "text": "copier,",
-    "start": 4.06,
-    "end": 4.64,
-    "id": "w12"
-  },
-  {
-    "text": "three",
-    "start": 4.69,
-    "end": 5.01,
-    "id": "w13"
-  },
-  {
-    "text": "sibbles,",
-    "start": 5.01,
-    "end": 5.64,
-    "id": "w14"
-  },
-  {
-    "text": "the",
-    "start": 5.68,
-    "end": 5.9,
-    "id": "w15"
-  },
-  {
-    "text": "lazy",
-    "start": 5.9,
-    "end": 6.2,
-    "id": "w16"
-  },
-  {
-    "text": "miner,",
-    "start": 6.2,
-    "end": 6.7,
-    "id": "w17"
-  },
-  {
-    "text": "the",
-    "start": 6.81,
-    "end": 6.97,
-    "id": "w18"
-  },
-  {
-    "text": "replayer",
-    "start": 6.97,
-    "end": 7.53,
-    "id": "w19"
-  },
-  {
-    "text": "and",
-    "start": 7.53,
-    "end": 7.74,
-    "id": "w20"
-  },
-  {
-    "text": "the",
-    "start": 7.74,
-    "end": 7.9,
-    "id": "w21"
-  },
-  {
-    "text": "late",
-    "start": 7.96,
-    "end": 8.22,
-    "id": "w22"
-  },
-  {
-    "text": "miner",
-    "start": 8.22,
-    "end": 8.55,
-    "id": "w23"
-  },
-  {
-    "text": "all",
-    "start": 8.55,
-    "end": 8.83,
-    "id": "w24"
-  },
-  {
-    "text": "get",
-    "start": 8.83,
-    "end": 9.11,
-    "id": "w25"
-  },
-  {
-    "text": "zero.",
-    "start": 9.11,
-    "end": 9.54,
-    "id": "w26"
-  }
+ {
+  "text": "The",
+  "start": 0.01,
+  "end": 0.25
+ },
+ {
+  "text": "honest",
+  "start": 0.25,
+  "end": 0.75
+ },
+ {
+  "text": "model",
+  "start": 0.75,
+  "end": 1.13
+ },
+ {
+  "text": "takes",
+  "start": 1.19,
+  "end": 1.57
+ },
+ {
+  "text": "all",
+  "start": 1.57,
+  "end": 1.81
+ },
+ {
+  "text": "the",
+  "start": 1.81,
+  "end": 1.96
+ },
+ {
+  "text": "weight.",
+  "start": 2.59,
+  "end": 2.6
+ },
+ {
+  "text": "The",
+  "start": 2.61,
+  "end": 2.82
+ },
+ {
+  "text": "baseline",
+  "start": 2.82,
+  "end": 3.41
+ },
+ {
+  "text": "copier,",
+  "start": 3.41,
+  "end": 4.02
+ },
+ {
+  "text": "the",
+  "start": 4.02,
+  "end": 4.28
+ },
+ {
+  "text": "lag",
+  "start": 4.29,
+  "end": 4.55
+ },
+ {
+  "text": "copier,",
+  "start": 4.55,
+  "end": 5.32
+ },
+ {
+  "text": "three",
+  "start": 5.32,
+  "end": 5.76
+ },
+ {
+  "text": "symbols,",
+  "start": 5.76,
+  "end": 6.38
+ },
+ {
+  "text": "the",
+  "start": 6.58,
+  "end": 6.84
+ },
+ {
+  "text": "lazy",
+  "start": 6.84,
+  "end": 7.22
+ },
+ {
+  "text": "miner,",
+  "start": 7.22,
+  "end": 7.81
+ },
+ {
+  "text": "the",
+  "start": 7.92,
+  "end": 8.15
+ },
+ {
+  "text": "replayer,",
+  "start": 8.15,
+  "end": 8.96
+ },
+ {
+  "text": "and",
+  "start": 8.97,
+  "end": 9.2
+ },
+ {
+  "text": "the",
+  "start": 9.2,
+  "end": 9.44
+ },
+ {
+  "text": "late",
+  "start": 9.44,
+  "end": 9.76
+ },
+ {
+  "text": "miner",
+  "start": 9.76,
+  "end": 10.16
+ },
+ {
+  "text": "all",
+  "start": 10.18,
+  "end": 10.4
+ },
+ {
+  "text": "get",
+  "start": 10.4,
+  "end": 10.64
+ },
+ {
+  "text": "zero.",
+  "start": 10.64,
+  "end": 11.19
+ }
 ]
