@@ -5,11 +5,11 @@
   "delta_blocks": 1800,
   "block_seconds": 12.0,
   "quantile_levels": [0.05, 0.25, 0.5, 0.75, 0.95],
-  "window_rounds": 14,
+  "window_rounds": 28,
   "n_min": 3,
   "s_min": 0.005,
   "z": 1.0,
-  "beta": 20.0,
+  "beta": 15.0,
   "kappa": 3.0,
   "coverage_min": 0.8,
   "abstain_multiplier": 2.0,
@@ -18,8 +18,9 @@
   "e_round_tao": 0.0,
   "near_duplicate": {"tolerance": 0.001, "slot_share": 0.95, "round_share": 0.5},
   "families": [
-    {"id": "burn_avg_1d", "family": "burn_avg", "enabled": true, "weight": 0.4, "horizon_s": 86400, "transform": "log", "subnets": 8},
-    {"id": "pay_per_seat_3d", "family": "pay_per_seat", "enabled": true, "weight": 0.4, "horizon_s": 259200, "transform": "log", "subnets": 8},
-    {"id": "prune_3d", "family": "prune", "enabled": true, "weight": 0.2, "horizon_s": 259200, "transform": "identity", "subnets": 5, "per_subnet": 4}
+    {"id": "prune_7d", "family": "prune", "enabled": true, "weight": 0.6, "horizon_s": 604800, "transform": "identity", "subnets": 10, "per_subnet": 8},
+    {"id": "prune_1d", "family": "prune", "enabled": true, "weight": 0.3, "horizon_s": 86400, "transform": "identity", "subnets": 10, "per_subnet": 8},
+    {"id": "burn_avg_1d", "family": "burn_avg", "enabled": true, "weight": 0.1, "horizon_s": 86400, "transform": "log", "subnets": 8},
+    {"id": "pay_per_seat_1d", "family": "pay_per_seat", "enabled": false, "weight": 0.1, "horizon_s": 86400, "transform": "log", "subnets": 8}
   ]
 }

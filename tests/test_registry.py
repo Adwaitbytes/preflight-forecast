@@ -82,3 +82,27 @@ def test_rejects_invalid_registries(bad: dict[str, Any]) -> None:
 def test_missing_file_is_a_registry_error(tmp_path: Path) -> None:
     with pytest.raises(RegistryError):
         load_registry(tmp_path / "absent.json")
+
+
+@pytest.mark.parametrize("name", ["testnet.json", "v1.json"])
+def test_shipped_registries_fit_one_sealed_field(name: str) -> None:
+    """Admission rule A5: the whole registry fits the 960-byte timelock field."""
+    from forecast import codec
+    from forecast.sealing import MAX_TIMELOCK_BYTES
+
+    registry = load_registry(ROOT / "registry" / name).registry
+    layout = [
+        spec.kind
+        for spec in registry.enabled
+        for _ in range(spec.subnets * (spec.per_subnet if spec.family == "prune" else 1))
+    ]
+    assert codec.payload_bytes(layout, registry.k) + 244 <= MAX_TIMELOCK_BYTES
+
+
+def test_shipped_registries_follow_the_backtest() -> None:
+    registry = load_registry(ROOT / "registry" / "testnet.json").registry
+    weights = {spec.id: registry.omega(spec.id) for spec in registry.enabled}
+    assert max(weights, key=weights.__getitem__) == "prune_7d"
+    assert set(weights) == {"prune_7d", "prune_1d", "burn_avg_1d"}
+    assert registry.beta == 15.0
+    assert registry.window_rounds * registry.delta_blocks == 7 * 7_200  # a 7-day window
