@@ -67,15 +67,23 @@ def test_probabilities_are_clipped_on_decode() -> None:
     assert slots[2] == Prob(codec.PROB_FLOOR) and slots[3] == Prob(codec.PROB_CEIL)
 
 
-@pytest.mark.parametrize(
-    "mutate",
-    [
-        lambda raw: raw[:-1],  # wrong length for the layout
-        lambda raw: raw + b"\0",
-        lambda raw: b"XX" + raw[2:],  # bad magic
-        lambda raw: raw[:2] + b"\x02" + raw[3:],  # unknown version
-    ],
-)
+def _short(raw: bytes) -> bytes:
+    return raw[:-1]
+
+
+def _long(raw: bytes) -> bytes:
+    return raw + b"\0"
+
+
+def _bad_magic(raw: bytes) -> bytes:
+    return b"XX" + raw[2:]
+
+
+def _bad_version(raw: bytes) -> bytes:
+    return raw[:2] + b"\x02" + raw[3:]
+
+
+@pytest.mark.parametrize("mutate", [_short, _long, _bad_magic, _bad_version])
 def test_whole_payload_refused_when_the_frame_is_wrong(mutate: Callable[[bytes], bytes]) -> None:
     raw = codec.encode(Payload(round=1, bind=BIND, slots=(None,) * 4), LAYOUT, K)
     with pytest.raises(codec.PayloadError):
