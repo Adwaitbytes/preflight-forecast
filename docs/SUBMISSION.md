@@ -1,0 +1,106 @@
+# HackQuest submission text
+
+Ready to paste into the 2026 Bittensor Global Hackathon form. Fill in the three placeholders marked **TODO** before submitting (target: 10 January 2027; deadline 12 January 2027, 23:59 UTC+8).
+
+## Project name
+
+Preflight Forecast
+
+## Builder
+
+Adwait Keshari, adwaitkeshari288@gmail.com, GitHub [Adwaitbytes](https://github.com/Adwaitbytes)
+
+## Track
+
+Track 1: Build a Subnet
+
+## One-liner
+
+A subnet where miners forecast which Bittensor UIDs get pruned next, scored against the chain.
+
+## Short description
+
+Preflight Forecast is a Bittensor subnet where miners forecast 1-day and 7-day prune risk for UIDs across mainnet subnets, plus 1-day registration burn quantiles at low weight. Forecasts are sealed with drand timelock encryption inside on-chain commitments, so there is no axon and no one can copy or withhold. Validators read the truth from the chain once the horizon passes and pay only for skill above free public baselines. On 41 days of mainnet, 7-day prune forecasts reach Brier skill +0.41 and AUC 0.917, against 0.16 for the chain's own rule, so better models clearly earn more.
+
+## Long description
+
+**Problem.** Once its immunity ends, any UID on a full subnet can be replaced by a new registration. Over 41 days of mainnet, 15.3% of UIDs changed hands within a 7-day window. Each one is a lost burn and lost earnings, and nobody publishes a calibrated probability that it will happen. Miners, stakers, validators, incubators and funds all make decisions on that question.
+
+**What miners do.** Each round, the instances to forecast are fixed from chain state. A miner builds a compact binary payload of probabilities and quantiles, binds it to its hotkey, the netuid, the round and the registry hash, seals it with drand timelock encryption and submits one `set_commitment`. No axon, no open ports.
+
+**What validators do.** At the cutoff block they snapshot all commitments and admit only valid ones (registered, inside the window, size-capped, sealed past the embargo, not a replayed ciphertext). When drand publishes the round they decrypt locally, so no reveal can be withheld. After the horizon they read the outcome from a mainnet archive node and score each family with ratio-of-sums skill (Brier for probabilities, pinball for quantiles) against the stronger of two free baselines: persistence or the trailing rate, and the lagged median of last round's forecasts. Copying anything public therefore scores about zero. A burn-in, a coverage floor and a significance gate decide who is eligible; same-coldkey and near-duplicate miners are pooled; weights are a softmax over skill and are set with commit-reveal. If nobody beats the baseline, the owner burns the emission. All sums run in a fixed order, so two validators produce the same score table bit for bit and commit its hash on chain.
+
+**Evidence.**
+- Backtest on 41.25 days of mainnet (166 snapshots, 138 subnets, 5.3 million UID rows, last 14 days held out): 7-day prune Brier skill +0.41 [0.40, 0.43], AUC 0.917; 1-day +0.34 [0.32, 0.37], AUC 0.947. The chain's own rule gets 0.16 at 7 days and logistic regression 0.31, which is the room miners compete in.
+- An end-to-end simulator runs the real miner and validator code on replayed mainnet state with honest miners, a lag copier, a ciphertext replayer, three same-coldkey sybils, a lazy miner, a baseline submitter and a late submitter. Every attacker ends at weight 0, and a second validator replaying from an empty store reaches the same table.
+- 343 tests pass; ruff and strict pyright are clean.
+
+**Go-to-market.** Forecasts are sold through Preflight, an existing Bittensor debugger with a site, API, MCP server and Telegram bot. One outside integration has called its "should I mine this subnet?" endpoint about 2,000 times since 9 November 2026. Planned tiers: free (delayed top-10 forecasts and the leaderboard), Pro at $29 a month with Telegram prune-risk alerts, and a $299+ a month API and data feed for funds and incubators. Half of revenue buys and burns the subnet's alpha.
+
+**Honest limits.** The 7-day backtest rests on about one to two independent test weeks and will be revalidated on a longer window. The committed registries predate the backtest and still weight pay per seat; the prune-first registry recommended by the backtest is the next registry version. Testnet emission has no value, so the hackathon shows the mechanism works, not that incentives hold at mainnet scale.
+
+## Disclosure statement
+
+This submission builds on a pre-existing project by the same builder. Preflight (https://preflight-lemon.vercel.app, https://github.com/Adwaitbytes/preflight) is a read-only Bittensor debugger (CLI, site, API, MCP server, Telegram bot) built at the Bittensor Builders House in October 2026, where it won the Best Developer track. Its last commit is dated 24 November 2026, before this hackathon began on 27 November 2026, and it is not submitted for judging.
+
+Preflight Forecast is a new project in a new repository whose first commit is dated 15 December 2026. Everything in it is new work for this hackathon: the incentive mechanism and its specification, timelock sealing and the payload codec, admission checks, target families, the scoring engine, the miner, the validator, the simulator, the mainnet backtest and the testnet runbook. Its code does not import Preflight. What is reused from Preflight is distribution (its site, API, MCP server and Telegram bot are the planned sales channel, and its integration traffic is our evidence of demand) and its Python environment, which ran the backtest scripts.
+
+## Links
+
+| | |
+|---|---|
+| Repository | https://github.com/Adwaitbytes/preflight-forecast |
+| Demo video | **TODO: Forecast demo video link** |
+| Testnet netuid | **TODO: NETUID** |
+| Pitch and GTM | https://github.com/Adwaitbytes/preflight-forecast/blob/main/docs/PITCH.md |
+| Mechanism spec | https://github.com/Adwaitbytes/preflight-forecast/blob/main/docs/MECHANISM.md |
+| Backtest report | https://github.com/Adwaitbytes/preflight-forecast/blob/main/backtest/REPORT.md |
+| Pre-existing project (disclosed) | https://preflight-lemon.vercel.app |
+| Preflight product video (pre-existing project) | https://drive.google.com/file/d/1h2e8JKmDZNxMYGIeYhRd8QaqjNFUZslB/view?usp=sharing |
+
+**TODO before submitting:** create the GitHub repository and push, add the video link, add the netuid.
+
+## Tech stack
+
+- Python 3.13, managed with uv
+- bittensor SDK 11.3: Commitments pallet (`set_commitment`), `bittensor.timelock` (drand quicknet), `SetWeights` with commit-reveal
+- pydantic for typed protocol models and the registry
+- SQLite for the validator store and the source-read cache
+- pytest and hypothesis (property tests), ruff, pyright in strict mode
+- Backtest: pandas, NumPy, scikit-learn (gradient boosting, logistic regression), pyarrow
+
+## What was built during the hackathon
+
+The hackathon started on 27 November 2026. This repository's first commit is dated 15 December 2026, and every commit below is from that date.
+
+**Foundation**
+- Project scaffold: Python 3.13, uv, bittensor 11.3, strict pyright, ruff, pytest with live chain tests behind a marker
+- Typed protocol models for targets, rounds, forecasts, commitments and resolutions
+- Scoring primitives: pinball loss, CRPS from quantiles, Brier and log score, skill against a baseline, burn-in, softmax weights; property tests showing the scores are proper and that copying the baseline earns nothing
+- Read-only chain readers pinned to explicit blocks: burn, incentive, emission, hotkey on a UID, pruned between two blocks
+
+**Sealing and payloads**
+- Payload codec v1: fixed little-endian layout with an 8-byte tag binding hotkey, netuid, round and registry hash
+- A pure-Python SS58 codec, so binding never imports bittensor
+- drand timelock sealing: round arithmetic, the 960-byte commitment field, and the envelope a validator rebuilds and decrypts itself
+
+**Mechanism**
+- Round schedule and a versioned, hashed target registry (testnet and production)
+- Target families as plugins: prune, burn day-average and pay per seat, each with instances, ground truth, baseline, manipulation bound and insider tripwire
+- Admission checks S1 to S6 on the cutoff snapshot, then local decryption with round and binding checks
+- Scoring engine: lagged-ensemble baseline B2, ratio-of-sums skill, standard error, burn-in, coverage, same-coldkey and near-duplicate pooling, softmax weights, owner burn when nobody is eligible; fixed-order sums for bit-identical tables
+
+**Miner and validator**
+- Miner strategies: persistence (the baseline), trend (shrunk AR(1) and pooled prune rates) and lag-copy (a deliberate copier for the demo)
+- Validator store in SQLite, pinned to one registry hash and netuid
+- Host chain layer: commitments, UIDs and owners at a block; hotkey-signed `set_commitment`; `SetWeights` under commit-reveal
+- Source reader with an on-disk cache and backoff for the metered public archive
+- Miner: one sealed commitment per round inside the lead window, with quota and timing guards, and a dry run
+- Validator: files rounds at the cutoff, opens payloads after drand, resolves truth after finality, scores, sets versioned weights and commits the score-table hash; a fresh validator reaches the same table as a long-running one
+- Entry points `neurons/miner.py` and `neurons/validator.py` with `--dry-run` and a registry-hash check
+
+**Evidence**
+- End-to-end simulator with real miners and validator against a fake chain and drand on replayed mainnet snapshots, with honest miners and six kinds of attacker
+- Mainnet backtest: 41.25 days, 138 subnets, prune risk, burn, pay per seat, incentive and prices, with bootstrap intervals and a BETA recommendation
+- Mechanism specification (`docs/MECHANISM.md`) and testnet runbook (`docs/TESTNET.md`)
+- 343 passing tests
