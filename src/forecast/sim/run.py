@@ -22,10 +22,10 @@ from ..miner import Miner, MinerConfig
 from ..registry import LoadedRegistry, Registry, load_registry, parse_registry
 from ..source import SourceView
 from ..store import Store
-from ..strategies import Persistence, Strategy, Trend
+from ..strategies import LagCopy, Persistence, Strategy, Trend
 from ..targets import build_families
 from ..validator import Validator, ValidatorConfig
-from .actors import Informed, Jitter, LagCopy, PointGuess
+from .actors import Informed, Jitter, PointGuess
 from .fakes import BlockClock, FakeBeacon, FakeHost
 from .worlds import ClockedSource, ParquetSource, SyntheticSource, fake_hotkey
 

@@ -2,6 +2,7 @@
 
     uv run python neurons/miner.py --netuid 123 --wallet pf-miner --hotkey gbm --strategy trend
     uv run python neurons/miner.py --netuid 123 --hotkey-ss58 5F... --dry-run
+    uv run python neurons/miner.py --netuid 123 --wallet pf-copier --strategy lag-copy --copy-hotkey 5F...
 
 A dry run builds and seals the current round's payload, prints it, and exits without
 submitting anything. It needs no wallet, only the hotkey address the payload binds to.
@@ -17,14 +18,20 @@ from forecast.drand import DrandTimelock
 from forecast.host import BittensorHost
 from forecast.miner import Miner, MinerConfig
 from forecast.source import ChainSource
-from forecast.strategies import STRATEGIES, build_strategy
+from forecast.strategies import STRATEGIES, LagCopy, Strategy, build_strategy
+from forecast.targets import build_families
 
 log = logging.getLogger("forecast.miner")
 
 
 def main() -> int:
     parser = cli.base_parser(__doc__ or "")
-    parser.add_argument("--strategy", choices=sorted(STRATEGIES), default="trend")
+    parser.add_argument("--strategy", choices=[*sorted(STRATEGIES), "lag-copy"], default="trend")
+    parser.add_argument(
+        "--copy-hotkey",
+        default=None,
+        help="lag-copy only: the miner whose opened forecasts to copy (a deliberate copier, for the demo)",
+    )
     parser.add_argument("--hotkey-ss58", default=None, help="hotkey address, for a dry run without a wallet")
     parser.add_argument("--lead-blocks", type=int, default=25, help="commit this close to the cutoff")
     args = parser.parse_args()
@@ -39,14 +46,31 @@ def main() -> int:
     if wallet is None and not args.dry_run:
         parser.error("submitting needs a wallet; add --dry-run to only print the payload")
 
+    if args.strategy == "lag-copy" and args.copy_hotkey is None:
+        parser.error("--strategy lag-copy needs --copy-hotkey")
+
     host_client = cli.connect(args.network)
     source_client = host_client if args.source == args.network else cli.connect(args.source)
+    host = BittensorHost(host_client)
+    timelock = DrandTimelock()
+    strategy: Strategy
+    if args.strategy == "lag-copy":
+        strategy = LagCopy(
+            args.copy_hotkey,
+            registry=loaded.registry,
+            families=build_families(loaded.registry, frozenset({netuid})),
+            host=host,
+            netuid=netuid,
+            timelock=timelock,
+        )
+    else:
+        strategy = build_strategy(args.strategy)
     miner = Miner(
         MinerConfig(netuid=netuid, hotkey=hotkey, loaded=loaded, dry_run=args.dry_run, lead_blocks=args.lead_blocks),
-        host=BittensorHost(host_client),
+        host=host,
         source=ChainSource(source_client, cache_path=args.source_cache),
-        timelock=DrandTimelock(),
-        strategy=build_strategy(args.strategy),
+        timelock=timelock,
+        strategy=strategy,
         wallet=wallet,
     )
     log.info("miner %s on netuid %d, strategy %s, %s", hotkey, netuid, args.strategy, "dry run" if args.dry_run else "live")

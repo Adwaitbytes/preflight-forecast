@@ -66,3 +66,45 @@ def test_build_strategy() -> None:
     assert build_strategy("trend").name == "trend"
     with pytest.raises(ValueError):
         build_strategy("magic")
+
+
+def test_lag_copy_can_only_reach_forecasts_two_rounds_old() -> None:
+    from forecast.miner import Miner, MinerConfig
+    from forecast.sim.actors import Informed
+    from forecast.sim.worlds import fake_hotkey
+    from forecast.strategies import LagCopy
+    from forecast.targets import build_families
+
+    from .world import NETUID, network
+
+    net = network()
+    schedule = net.loaded.registry.schedule
+    target = fake_hotkey("t-target")
+    net.host.register(target, 2, "ck-target")
+    source = Miner(
+        MinerConfig(netuid=NETUID, hotkey=target, loaded=net.loaded),
+        host=net.host, source=net.source, timelock=net.beacon,
+        strategy=Informed(net.loaded.registry, seed=4), wallet=target,
+    )
+    copier = LagCopy(
+        target,
+        registry=net.loaded.registry,
+        families=build_families(net.loaded.registry, frozenset({NETUID})),
+        host=net.host,
+        netuid=NETUID,
+        timelock=net.beacon,
+    )
+    built = {}
+    for r in (1, 2, 3):
+        net.host.head_block = schedule.cutoff(r) - 20
+        result = source.step()
+        assert result is not None
+        built[r] = {item.instance.key: slot for item, slot in zip(result.layout, result.slots, strict=True)}
+    now = schedule.cutoff(3) - 20  # inside round 3: round 2 has not opened yet, round 1 has
+    family = copier.families[0]
+    instance = next(item.instance for item in result.layout if item.family.id == family.id)
+    copied = copier.forecast(family, net.source, instance, now)
+    assert copier.source_round == 1
+    sent = built[1][instance.key]
+    assert isinstance(copied, Quantiles) and isinstance(sent, Quantiles)
+    assert copied.values == pytest.approx(sent.values, rel=1e-6)

@@ -2,6 +2,9 @@
 
 - `persistence`: the public baseline B1, computed exactly as validators do. Its expected
   skill is zero by construction; it is the smoke test and the floor (section 6.2).
+- `lag-copy`: a deliberate copier for the demo. It copies another miner's newest forecast
+  that drand has already opened. The freshest it can see is two rounds old, because round
+  r opens one embargo (one round) after C_r, so it cannot copy the round in progress.
 - `trend`: a small statistical model a miner could actually run. For continuous targets it
   fits an AR(1) on the horizon-length changes (does a rise tend to continue or revert?)
   and puts empirical quantiles of the fitted residuals around that centre. For prune it
@@ -14,10 +17,14 @@ from __future__ import annotations
 import math
 from typing import Protocol
 
-from .codec import Prob, Quantiles, Slot
+from .admission import timelock_field
+from .codec import Prob, Quantiles, Slot, decode
+from .host import HostChain
+from .registry import Registry
 from .scoring import empirical_quantile
-from .source import SourceView
-from .targets import ContinuousFamily, Instance, Prune, TargetFamily
+from .sealing import Timelock, TimelockFailed, TimelockNotReady
+from .source import SourceView, block_at_or_before
+from .targets import ContinuousFamily, Instance, Prune, TargetFamily, round_layout
 from .targets.base import inverse, transform
 
 
@@ -97,6 +104,62 @@ class Trend:
         base = (sum(pooled) + 1) / (len(pooled) + 2)
         rate = (sum(own) + self.prior_weight * base) / (len(own) + self.prior_weight)
         return Prob(p=min(max(rate, 0.01), 0.99))
+
+
+class LagCopy:
+    """Copies `target`'s newest opened payload, slot by slot where the instance repeats."""
+
+    name = "lag-copy"
+
+    def __init__(
+        self,
+        target: str,
+        *,
+        registry: Registry,
+        families: list[TargetFamily],
+        host: HostChain,
+        netuid: int,
+        timelock: Timelock,
+    ) -> None:
+        self.target = target
+        self.registry = registry
+        self.families = families
+        self.host = host
+        self.netuid = netuid
+        self.timelock = timelock
+        self._copied: dict[int, dict[str, Slot]] = {}
+        self.source_round: int | None = None
+
+    def _opened(self, round_id: int, view: SourceView) -> dict[str, Slot] | None:
+        if round_id in self._copied:
+            return self._copied[round_id]
+        schedule = self.registry.schedule
+        cutoff = schedule.cutoff(round_id)
+        raw = next((c for c in self.host.commitments(self.netuid, cutoff) if c.hotkey == self.target), None)
+        if raw is None or not schedule.open(round_id) < raw.block <= cutoff:
+            return None
+        field = timelock_field(raw.fields)
+        if field is None:
+            return None
+        try:
+            plaintext = self.timelock.open(*field)
+        except (TimelockNotReady, TimelockFailed):
+            return None
+        source_open = block_at_or_before(view, self.host.timestamp(schedule.open(round_id)))
+        layout = round_layout(self.families, view, source_open)
+        payload = decode(plaintext, [item.family.kind for item in layout], self.registry.k)
+        slots = {item.instance.key: slot for item, slot in zip(layout, payload.slots, strict=True)}
+        self._copied[round_id] = slots
+        return slots
+
+    def forecast(self, family: TargetFamily, view: SourceView, instance: Instance, now: int) -> Slot:
+        current = self.registry.schedule.round_for_block(now) or 0
+        for back in range(1, 4):
+            slots = self._opened(current - back, view) if current - back >= 1 else None
+            if slots is not None and instance.key in slots:
+                self.source_round = current - back
+                return slots[instance.key]
+        return None
 
 
 STRATEGIES: dict[str, type[Persistence] | type[Trend]] = {"persistence": Persistence, "trend": Trend}
