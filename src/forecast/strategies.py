@@ -45,7 +45,8 @@ class Persistence:
 
 
 class Trend:
-    """AR(1) on horizon changes plus residual quantiles for quantities; for prune risk, a
+    """AR(1) on horizon changes plus residual quantiles for quantities, used only when the
+    slope is significant (else the baseline); for prune risk, a
     logistic model on chain features (`forecast.prune_model`) refitted once a day on the
     trailing history, falling back to a shrunk subnet-level rate until it has data."""
 
@@ -56,12 +57,14 @@ class Trend:
         recent_days: float = 14.0,
         shrink_rounds: float = 8.0,
         prior_weight: float = 6.0,
+        min_slope_t: float = 3.0,
         min_training_rows: int = 200,
         max_training_rows: int = 6_000,
     ) -> None:
         self.recent_days = recent_days
         self.shrink_rounds = shrink_rounds  # pseudo-observations pulling the AR slope to 0
         self.prior_weight = prior_weight  # pseudo-observations of the pooled prune rate
+        self.min_slope_t = min_slope_t  # t-statistic an AR slope needs before it is used
         self.min_training_rows = min_training_rows
         self.max_training_rows = max_training_rows
         self._rows: dict[tuple[str, int, str], tuple[list[float], bool] | None] = {}
@@ -102,6 +105,11 @@ class Trend:
         slope = sxy / (sxx + self.shrink_rounds * scale) if sxx > 0 else 0.0
         slope = min(max(slope, -1.0), 1.0)
         residuals = [y - slope * x for x, y in pairs]
+        # The backtest found trend models lose to persistence on burn: only trust a slope
+        # clearly distinguishable from zero, otherwise send the public baseline.
+        spread = math.sqrt(math.fsum(r * r for r in residuals) / max(1, len(residuals) - 1))
+        if sxx <= 0 or abs(slope) * math.sqrt(sxx) < self.min_slope_t * spread:
+            return family.reference(view, instance, now)
         z = transform(y_now, how)
         centre = z + slope * (z - transform(last, how))
         return Quantiles(
