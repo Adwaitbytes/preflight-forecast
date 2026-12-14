@@ -17,7 +17,8 @@ from typing import Any
 
 from .admission import Admission, Opened, Opening, SealedCommitment
 from .codec import Prob, Quantiles, Slot, SlotKind
-from .engine import InstanceRecord
+from .engine import InstanceRecord, Miner
+from .snapshots import SnapshotSet
 from .targets.base import Instance, Truth
 
 SCHEMA = """
@@ -65,6 +66,16 @@ CREATE TABLE IF NOT EXISTS instances (
     void INTEGER NOT NULL DEFAULT 0,
     resolved INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (round_id, slot)
+);
+CREATE TABLE IF NOT EXISTS round_owners (
+    round_id INTEGER PRIMARY KEY,
+    owner_hotkey TEXT
+);
+CREATE TABLE IF NOT EXISTS round_scores (
+    round_id INTEGER PRIMARY KEY,
+    sha256 TEXT NOT NULL,
+    score_table TEXT NOT NULL,
+    published INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS weights_log (
     block INTEGER PRIMARY KEY,
@@ -123,6 +134,11 @@ class Store:
 
     def close(self) -> None:
         self.db.close()
+
+    @property
+    def snapshots(self) -> SnapshotSet:
+        """The source snapshots recorded into this store (snapshots.py)."""
+        return SnapshotSet(self.db)
 
     # --- meta ----------------------------------------------------------------------------
 
@@ -204,6 +220,25 @@ class Store:
                     for n in instances
                 ],
             )
+
+    def first_round(self) -> int | None:
+        row = self.db.execute("SELECT MIN(round_id) FROM rounds").fetchone()
+        return None if row[0] is None else int(row[0])
+
+    def save_owner(self, round_id: int, owner_hotkey: str | None) -> None:
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO round_owners VALUES (?, ?)", (round_id, owner_hotkey))
+
+    def round_owner(self, round_id: int) -> str | None:
+        row = self.db.execute("SELECT owner_hotkey FROM round_owners WHERE round_id = ?", (round_id,)).fetchone()
+        return None if row is None or row[0] is None else str(row[0])
+
+    def roster(self, round_id: int) -> list[Miner]:
+        """Who held a UID at the round's cutoff, with their coldkeys."""
+        rows = self.db.execute(
+            "SELECT hotkey, uid, coldkey FROM participants WHERE round_id = ? ORDER BY uid", (round_id,)
+        )
+        return [Miner(str(r[0]), int(r[1]), str(r[2]) or str(r[0])) for r in rows]
 
     # --- openings ------------------------------------------------------------------------
 
@@ -318,6 +353,50 @@ class Store:
         for r in rows:
             out.setdefault(int(r[0]), set()).add(str(r[1]))
         return {k: frozenset(v) for k, v in out.items()}
+
+    # --- per-round score tables ---------------------------------------------------------
+
+    def round_final(self, round_id: int, max_attempts: int) -> bool:
+        """Whether every input of round `round_id`'s score table is settled: the round is
+        filed, every instance resolving by it is resolved, and every admitted commitment of
+        it and earlier rounds is opened or out of attempts."""
+        if not self.has_round(round_id):
+            return False
+        pending = self.db.execute(
+            "SELECT 1 FROM instances WHERE round_id <= ? AND resolution_round <= ? AND resolved = 0 LIMIT 1",
+            (round_id, round_id),
+        ).fetchone()
+        if pending is not None:
+            return False
+        sealed = self.db.execute(
+            "SELECT 1 FROM commitments WHERE round_id <= ? AND admission = ? AND opening IS NULL"
+            " AND attempts < ? LIMIT 1",
+            (round_id, ADMITTED, max_attempts),
+        ).fetchone()
+        return sealed is None
+
+    def last_scored_round(self) -> int | None:
+        row = self.db.execute("SELECT MAX(round_id) FROM round_scores").fetchone()
+        return None if row[0] is None else int(row[0])
+
+    def save_round_score(self, round_id: int, sha256: str, table: str) -> None:
+        with self.db:
+            self.db.execute(
+                "INSERT OR REPLACE INTO round_scores (round_id, sha256, score_table) VALUES (?, ?, ?)",
+                (round_id, sha256, table),
+            )
+
+    def mark_published(self, round_id: int) -> None:
+        with self.db:
+            self.db.execute("UPDATE round_scores SET published = 1 WHERE round_id = ?", (round_id,))
+
+    def round_scores(self) -> list[tuple[int, str, bool]]:
+        rows = self.db.execute("SELECT round_id, sha256, published FROM round_scores ORDER BY round_id")
+        return [(int(r[0]), str(r[1]), bool(r[2])) for r in rows]
+
+    def round_score_table(self, round_id: int) -> dict[str, Any] | None:
+        row = self.db.execute("SELECT score_table FROM round_scores WHERE round_id = ?", (round_id,)).fetchone()
+        return None if row is None else dict(json.loads(row[0]))
 
     # --- weights -------------------------------------------------------------------------
 

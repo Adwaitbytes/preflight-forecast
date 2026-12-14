@@ -5,6 +5,11 @@
 
 A dry run computes and prints the score table and weights without setting them (or the
 score hash). It needs no wallet.
+
+The source needs only a lite node: the validator records the source state its families
+will read into its own store while that state is at the head (forecast/snapshots.py), and
+resolves from there. `--no-snapshots` reads history from the source node instead, which
+then has to be an archive.
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ from pathlib import Path
 from forecast import cli
 from forecast.drand import DrandTimelock
 from forecast.host import BittensorHost
+from forecast.snapshots import DEFAULT_WINDOW, SnapshotSource, Snapshotter
 from forecast.store import Store
 from forecast.validator import Validator, ValidatorConfig, format_table
 
@@ -28,6 +34,15 @@ def main() -> int:
     parser.add_argument("--weights-interval", type=int, default=360, help="blocks between weight sets")
     parser.add_argument("--backfill-rounds", type=int, default=None, help="rounds a fresh store files")
     parser.add_argument("--once", action="store_true", help="one pass, then exit")
+    parser.add_argument(
+        "--state-window",
+        type=int,
+        default=DEFAULT_WINDOW,
+        help="blocks behind the source head a lite node still serves state for",
+    )
+    parser.add_argument(
+        "--no-snapshots", action="store_true", help="read history from the source node (needs an archive)"
+    )
     args = parser.parse_args()
     cli.setup_logging(args.verbose)
     netuid = cli.require_netuid(parser, args.netuid)
@@ -38,6 +53,12 @@ def main() -> int:
 
     host_client = cli.connect(args.network)
     host = BittensorHost(host_client)
+    store = Store(args.store)
+    source = cli.source_view(parser, args, host=host, host_client=host_client, loaded=loaded)
+    recording: SnapshotSource | None = None
+    if not args.no_snapshots:
+        recording = SnapshotSource(source, store.snapshots, window=args.state_window)
+        source = recording
     validator = Validator(
         ValidatorConfig(
             netuid=netuid,
@@ -47,11 +68,14 @@ def main() -> int:
             backfill_rounds=args.backfill_rounds,
         ),
         host=host,
-        source=cli.source_view(parser, args, host=host, host_client=host_client, loaded=loaded),
+        source=source,
         timelock=DrandTimelock(),
-        store=Store(args.store),
+        store=store,
         wallet=wallet,
     )
+    if recording is not None:
+        validator.snapshotter = Snapshotter(recording, validator.families)
+        log.info("source snapshots in %s, state window %d blocks", args.store, args.state_window)
     problem = validator.check_registry(host.finalized())
     if problem is not None:
         if not args.dry_run:

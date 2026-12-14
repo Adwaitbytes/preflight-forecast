@@ -8,6 +8,11 @@
     4. score      the window, the gate, pooling, softmax, the burn-to-owner rule
     5. weights    once per interval through `SetWeights`, which seals them itself when
                   the subnet runs commit-reveal; a dry run prints them instead
+    6. audit      each round's score table once every input to it is settled: its
+                  SHA-256 is stored, logged and committed on the host subnet
+
+With a `Snapshotter` (snapshots.py), step 0 records the source state the families will
+need while it is still at the head, so the validator runs on a lite node.
 
 Every input is pinned to a block or a drand round, so a validator that restarts, or a
 second validator, files the same rounds and sets the same weights.
@@ -15,8 +20,9 @@ second validator, files the same rounds and sets the same weights.
 
 from __future__ import annotations
 
+import json
 import logging
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from .admission import Opening, admit, open_commitment
@@ -25,6 +31,7 @@ from .engine import InstanceRecord, Miner, ScoreTable, score
 from .host import HostChain
 from .registry import LoadedRegistry
 from .sealing import Timelock
+from .snapshots import Snapshotter, SourceBehind, StatePruned
 from .source import SourceView, block_at_or_before
 from .store import NewInstance, Store
 from .targets import TargetFamily, build_families, round_layout
@@ -53,6 +60,8 @@ class ValidatorConfig:
 class StepReport:
     head: int
     filed: list[int] = field(default_factory=list[int])
+    snapshots: int = 0
+    audited: list[int] = field(default_factory=list[int])
     opened: dict[str, int] = field(default_factory=dict[str, int])
     resolved: int = 0
     table: ScoreTable | None = None
@@ -70,6 +79,7 @@ class Validator:
         store: Store,
         wallet: Any | None = None,
         families: list[TargetFamily] | None = None,
+        snapshotter: Snapshotter | None = None,
     ) -> None:
         self.config = config
         self.host = host
@@ -81,6 +91,8 @@ class Validator:
         self.schedule = self.registry.schedule
         self.families = families or build_families(self.registry, frozenset({config.netuid}))
         self.by_id = {f.id: f for f in self.families}
+        self.snapshotter = snapshotter
+        self._opens_recorded: set[int] = set()
         store.check_meta("registry_sha256", config.loaded.hex)
         store.check_meta("netuid", str(config.netuid))
 
@@ -106,7 +118,9 @@ class Validator:
         if last is None:
             longest = max(spec.horizon_s for spec in self.registry.enabled)
             reach = self.schedule.resolution_round(0, longest) + self.registry.window_rounds + 1
-            back = self.config.backfill_rounds if self.config.backfill_rounds is not None else reach
+            # On a lite node, rounds older than the state window cannot be filed anyway.
+            default = 1 if self.snapshotter is not None else reach
+            back = self.config.backfill_rounds if self.config.backfill_rounds is not None else default
             first = max(1, closed - back + 1)
         else:
             first = last + 1
@@ -117,11 +131,18 @@ class Validator:
         cutoff = self.schedule.cutoff(round_id)
         open_block = self.schedule.open(round_id)
         cutoff_time = self.host.timestamp(cutoff)
-        source_open = block_at_or_before(self.source, self.host.timestamp(open_block))
-        source_cutoff = block_at_or_before(self.source, cutoff_time)
+        try:
+            source_open = block_at_or_before(self.source, self.host.timestamp(open_block))
+            source_cutoff = block_at_or_before(self.source, cutoff_time)
+        except StatePruned as error:
+            # The source state of this round is gone from the lite node and was never
+            # recorded: the round is filed empty, and so is it on every replay of the set.
+            log.warning("round %d filed without instances: %s", round_id, error)
+            source_open = source_cutoff = -1
 
         registered = self.host.uids(netuid, cutoff)
         coldkeys = self.host.coldkeys(sorted(registered), cutoff)
+        self.store.save_owner(round_id, self.host.owner_hotkey(netuid, cutoff))
         raw = self.host.commitments(netuid, cutoff)
         admission = admit(
             raw,
@@ -134,9 +155,12 @@ class Validator:
         )
 
         filed: list[NewInstance] = []
-        for item in round_layout(self.families, self.source, source_open):
+        layout = round_layout(self.families, self.source, source_open) if source_open >= 0 else []
+        for item in layout:
             family = item.family
-            resolve_block = self.source.block_at_or_after(cutoff_time + family.spec.horizon_s)
+            # Arithmetic, not a time lookup: every validator files the same block.
+            resolve_block = source_cutoff + family.horizon_blocks
+            family.record_cutoff(self.source, item.instance, source_cutoff)
             filed.append(
                 NewInstance(
                     record=InstanceRecord(
@@ -175,6 +199,25 @@ class Validator:
             f", rejected {rejected}" if rejected else "",
         )
 
+    def record_next_open(self, finalized: int) -> None:
+        """Record the instance set of the round now accepting forecasts. It is drawn at the
+        source block of the last host cutoff, which is long out of a lite node's state
+        window by the time that round closes and is filed."""
+        if finalized < self.schedule.genesis:
+            return
+        closed = self.schedule.last_closed(finalized) or 0
+        if closed in self._opens_recorded:
+            return
+        try:
+            source_open = block_at_or_before(self.source, self.host.timestamp(self.schedule.cutoff(closed)))
+        except SourceBehind:
+            return
+        except StatePruned as error:
+            log.warning("round %d opened outside the state window: %s", closed + 1, error)
+        else:
+            round_layout(self.families, self.source, source_open)
+        self._opens_recorded.add(closed)
+
     # --- 2. open -------------------------------------------------------------------------
 
     def layout_kinds(self, round_id: int) -> list[SlotKind]:
@@ -210,8 +253,11 @@ class Validator:
 
     # --- 3. resolve ----------------------------------------------------------------------
 
-    def resolve_ready(self) -> int:
-        final_head = self.source.head() - self.registry.finality_blocks
+    def resolve_ready(self, final_head: int | None = None) -> int:
+        """Resolve every instance whose resolve block is final; `final_head` overrides the
+        source's, for a replay that has every block it will ever have."""
+        if final_head is None:
+            final_head = self.source.head() - self.registry.finality_blocks
         done = 0
         for pending in self.store.unresolved():
             if pending.resolve_block > final_head:
@@ -277,25 +323,90 @@ class Validator:
             log.info("weights set (%s) for %d uids: %s", mode, len(uids), result.message)
         else:
             log.error("setting weights failed: %s", result.message)
-        if result.success and self.config.commit_score_hash:
-            info = {"fields": [{"Sha256": "0x" + table.sha256}]}
-            audit = self.host.submit_commitment(self.config.netuid, info, self.wallet)
-            log.info("score hash %s committed: %s", table.sha256[:16], audit.success)
         return result.success
+
+    # --- 6. audit ------------------------------------------------------------------------
+
+    def round_table(self, round_id: int) -> ScoreTable:
+        """The score table of the window ending at `round_id`, from the store alone: the
+        roster and owner at C_r, every record and forecast of round r and earlier. Once
+        `Store.round_final` holds, it never changes, so any validator (or
+        scripts/recompute_round.py) holding the same snapshot set gets the same hash."""
+        since = max(0, round_id - 2 * self.registry.window_rounds - 8)
+        roster = self.store.roster(round_id)
+        owner = self.store.round_owner(round_id)
+        owner_uid = next((m.uid for m in roster if m.hotkey == owner), None)
+        return score(
+            self.registry,
+            [rec for rec in self.store.records(since) if rec.round_id <= round_id],
+            {key: slots for key, slots in self.store.forecasts(since).items() if key[0] <= round_id},
+            {r: hks for r, hks in self.store.participants(since).items() if r <= round_id},
+            roster,
+            window_end=round_id,
+            owner_uid=owner_uid,
+        )
+
+    def audit_ready(self) -> list[int]:
+        """Score, store and log every round whose inputs have all settled, in order."""
+        last = self.store.last_scored_round()
+        first = self.store.first_round()
+        if first is None:
+            return []
+        done: list[int] = []
+        round_id = first if last is None else last + 1
+        while self.store.round_final(round_id, MAX_OPEN_ATTEMPTS):
+            table = self.round_table(round_id)
+            self.store.save_round_score(round_id, table.sha256, json.dumps(asdict(table), sort_keys=True))
+            log.info("round %d score table sha256 %s", round_id, table.sha256)
+            done.append(round_id)
+            round_id += 1
+        return done
+
+    def publish_latest(self) -> bool:
+        """Commit the newest round hash: a Sha256 field and the round number as Raw bytes."""
+        scores = self.store.round_scores()
+        if not scores or scores[-1][2] or self.config.dry_run or not self.config.commit_score_hash:
+            return False
+        if self.wallet is None:
+            return False
+        round_id, sha256, _ = scores[-1]
+        audit = self.host.submit_commitment(self.config.netuid, round_commitment(round_id, sha256), self.wallet)
+        if audit.success:
+            self.store.mark_published(round_id)
+        log.info("round %d score hash %s committed: %s %s", round_id, sha256[:16], audit.success, audit.message)
+        return audit.success
 
     def step(self) -> StepReport:
         finalized = self.host.finalized()
         report = StepReport(head=finalized)
+        if self.snapshotter is not None:
+            report.snapshots = self.snapshotter.step()
+            self.record_next_open(finalized)
         for round_id in self.rounds_to_file(finalized):
-            self.file_round(round_id)
+            try:
+                self.file_round(round_id)
+            except SourceBehind as error:
+                log.info("round %d waits for the source chain: %s", round_id, error)
+                break
             report.filed.append(round_id)
         report.opened = self.open_ready()
         report.resolved = self.resolve_ready()
+        report.audited = self.audit_ready()
         # Scoring reads the whole window, so it runs only when weights are due.
         if self.weights_due(finalized):
             report.table = self.score(finalized)
             report.weights_set = self.submit(finalized, report.table)
+        self.publish_latest()
         return report
+
+
+ROUND_TAG = b"pf-round:"
+
+
+def round_commitment(round_id: int, sha256: str) -> dict[str, Any]:
+    """The audit commitment: the score-table hash, then the round it scores."""
+    tag = ROUND_TAG + str(round_id).encode()
+    return {"fields": [{"Sha256": "0x" + sha256}, {f"Raw{len(tag)}": "0x" + tag.hex()}]}
 
 
 def format_table(

@@ -75,6 +75,23 @@ def sha256_field(fields: Sequence[Any]) -> str | None:
     return None
 
 
+def round_field(fields: Sequence[Any], tag: bytes = b"pf-round:") -> int | None:
+    """The round number a validator's audit commitment names in its Raw field, if any."""
+    for entry in fields:
+        if not isinstance(entry, dict):
+            continue
+        for variant, value in entry.items():
+            if not str(variant).startswith("Raw") or not isinstance(value, str | bytes | bytearray):
+                continue
+            try:
+                raw = bytes.fromhex(value.removeprefix("0x")) if isinstance(value, str) else bytes(value)
+            except ValueError:
+                continue
+            if raw.startswith(tag) and raw[len(tag) :].isdigit():
+                return int(raw[len(tag) :])
+    return None
+
+
 class BittensorHost:
     """The live host chain. Reads are pinned to a block; writes need a wallet."""
 

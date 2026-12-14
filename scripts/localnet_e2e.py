@@ -2,6 +2,9 @@
 
     uv run python scripts/localnet_e2e.py               # about 35 minutes
     uv run python scripts/localnet_e2e.py --rounds 4    # fewer committed rounds
+    uv run python scripts/localnet_e2e.py --validators 2 --lite
+                                                        # two validators, separate stores,
+                                                        # each on 200 blocks of source state
 
 From a clean state to on-chain weights:
 
@@ -18,6 +21,11 @@ From a clean state to on-chain weights:
    resolves against the replayed mainnet panels, scores, and sets weights through the
    chain's commit-reveal;
 5. the on-chain weights and incentives read back, and the container stopped.
+
+`--validators 2` runs a second validator with its own key and store; the run then also
+passes only if both stored the same score-table hash for every round they both scored.
+`--lite` runs the validators on source snapshots (forecast/snapshots.py) with a 200-block
+state window instead of reading the replay as an archive.
 
 The keys are throwaway localnet keys under `.localnet/wallets` (gitignored), written
 without a password; no mnemonic is ever printed.
@@ -47,7 +55,7 @@ from bittensor.sp_core import Keypair
 
 from forecast.admission import timelock_field
 from forecast.drand import DrandTimelock
-from forecast.host import BittensorHost, sha256_field
+from forecast.host import BittensorHost, round_field, sha256_field
 from forecast.registry import load_registry, parse_registry
 from forecast.replay import ReplaySource
 from forecast.sealing import commitment_info, drand_current_round
@@ -423,6 +431,8 @@ def main() -> int:
     parser.add_argument("--rounds", type=int, default=5, help="rounds the miners commit")
     parser.add_argument("--timeout-min", type=float, default=90.0)
     parser.add_argument("--keep-container", action="store_true", help="leave the chain up, for debugging")
+    parser.add_argument("--validators", type=int, choices=(1, 2), default=1, help="validators to run")
+    parser.add_argument("--lite", action="store_true", help="validators read only recent state, via snapshots")
     args = parser.parse_args()
     if not (PANELS / "uid_panel.parquet").exists():
         raise E2EError(f"{PANELS} has no panels; run the backtest fetch first (backtest/README)")
@@ -430,17 +440,21 @@ def main() -> int:
     started = time.monotonic()
     shutil.rmtree(RUN_DIR, ignore_errors=True)
     LOGS.mkdir(parents=True)
-    report: dict[str, Any] = {"rounds": args.rounds}
+    report: dict[str, Any] = {"rounds": args.rounds, "validators": args.validators, "lite": args.lite}
     say("starting a fresh localnet container (archive state on the RPC node)")
     with running_chain(args.keep_container):
-        report.update(run(args.rounds, args.timeout_min * 60, started))
+        report.update(run(args.rounds, args.timeout_min * 60, started, args.validators, args.lite))
     report["seconds"] = round(time.monotonic() - started, 1)
     (RUN_DIR / "report.json").write_text(json.dumps(report, indent=2, default=str))
     say(f"done in {report['seconds'] / 60:.1f} min; report in {RUN_DIR / 'report.json'}")
     return 0 if report.get("verdict") == "pass" else 1
 
 
-def run(rounds: int, timeout_s: float, started: float) -> dict[str, Any]:
+def round_hashes(path: Path) -> dict[int, str]:
+    return {int(r): str(h) for r, h in store_rows(path, "SELECT round_id, sha256 FROM round_scores")}
+
+
+def run(rounds: int, timeout_s: float, started: float, validators: int = 1, lite: bool = False) -> dict[str, Any]:
     chain = Chain()
     report: dict[str, Any] = {}
     spec = chain.client.query(("System", "LastRuntimeUpgrade"))
@@ -452,9 +466,10 @@ def run(rounds: int, timeout_s: float, started: float) -> dict[str, Any]:
     say("generating local-only keys (never printed) and funding them")
     owner = disk_wallet("owner")
     validator = disk_wallet("validator")
+    second = disk_wallet("validator2") if validators == 2 else None
     miners = {name: disk_wallet(name) for name, _ in MINERS}
     chain.mint(chain.sudo_wallet.coldkey_ss58, 10 * FUND_TAO)
-    for wallet in (owner, validator, *miners.values()):
+    for wallet in (owner, validator, *([second] if second else []), *miners.values()):
         chain.mint(wallet.coldkey_ss58, FUND_TAO)
 
     netuid = create_subnet(chain, owner)
@@ -466,16 +481,20 @@ def run(rounds: int, timeout_s: float, started: float) -> dict[str, Any]:
     # Everyone registers before anyone stakes: staking first moves the pool and the
     # registrations then fail on reserves.
     uids = {"validator": register(chain, netuid, validator)}
+    if second is not None:
+        uids["validator2"] = register(chain, netuid, second)
     for name, wallet in miners.items():
         uids[name] = register(chain, netuid, wallet)
-    chain.execute(
-        "stake", bt.AddStake(validator.hotkey_ss58, netuid, VALIDATOR_STAKE_TAO, slippage_protection=False), validator
-    )
+    for staker in (validator, *([second] if second else [])):
+        chain.execute(
+            "stake", bt.AddStake(staker.hotkey_ss58, netuid, VALIDATOR_STAKE_TAO, slippage_protection=False), staker
+        )
     say(f"registered owner uid {owner_uid}, " + ", ".join(f"{k} uid {v}" for k, v in uids.items()))
 
     def permitted() -> bool:
         graph = chain.metagraph(netuid)
-        return any(n.uid == uids["validator"] and n.validator_permit for n in graph.neurons)
+        wanted = {uids["validator"], uids.get("validator2", uids["validator"])}
+        return wanted <= {int(n.uid) for n in graph.neurons if n.validator_permit}
 
     wait_until(permitted, "the validator's permit", 120, every_s=2)
     hyper = dict(chain.client.subnets.subnet_hyperparameters(netuid) or {})
@@ -511,15 +530,21 @@ def run(rounds: int, timeout_s: float, started: float) -> dict[str, Any]:
         "--source", "replay", "--replay-origin", str(origin), "--replay-panels", str(PANELS),
         "--wallet-path", str(WALLETS), "--hotkey", "default", "--poll-seconds", "1",
     ]
+    # The replay holds the whole panel, so without --lite it stands in for an archive.
+    mode = ["--state-window", "200"] if lite else ["--no-snapshots"]
+    validator_args = [*common, *mode, "--weights-interval", str(registry.delta_blocks)]
     processes = [
-        launch("validator", "validator.py", [*common, "--wallet", "validator", "--store", str(RUN_DIR / "validator.sqlite"),
-                                             "--weights-interval", str(registry.delta_blocks)]),
+        launch("validator", "validator.py", [*validator_args, "--wallet", "validator",
+                                             "--store", str(RUN_DIR / "validator.sqlite")]),
         launch("model", "miner.py", [*common, "--wallet", "model", "--strategy", "trend", "--lead-blocks", str(MINER_LEAD_BLOCKS)]),
         launch("persistence", "miner.py", [*common, "--wallet", "persistence", "--strategy", "persistence", "--lead-blocks", str(MINER_LEAD_BLOCKS)]),
         launch("copier", "miner.py", [*common, "--wallet", "copier", "--strategy", "lag-copy", "--copy-hotkey",
                                       miners["model"].hotkey_ss58, "--lead-blocks", str(MINER_LEAD_BLOCKS)]),
         launch("lazy", "miner.py", [*common, "--wallet", "lazy", "--strategy", "lazy", "--lead-blocks", str(MINER_LEAD_BLOCKS)]),
     ]
+    if second is not None:
+        processes.append(launch("validator2", "validator.py", [*validator_args, "--wallet", "validator2",
+                                                               "--store", str(RUN_DIR / "validator2.sqlite")]))
     replayer = Replayer(netuid, miners["model"].hotkey_ss58, miners["replayer"], registry.delta_blocks, genesis)
     replayer.start()
     say(f"launched the validator, 4 miner processes and the replayer; logs in {LOGS}")
@@ -539,7 +564,7 @@ def run(rounds: int, timeout_s: float, started: float) -> dict[str, Any]:
                 raise E2EError("timed out before the model earned incentive")
             for process in processes:
                 code = process.popen.poll()
-                if code is not None and not (miners_stopped and process.name != "validator"):
+                if code is not None and not (miners_stopped and not process.name.startswith("validator")):
                     raise E2EError(f"{process.name} exited with {code}; see {process.log}")
             head = chain.head
             for r in range(1, rounds + 1):
@@ -562,7 +587,7 @@ def run(rounds: int, timeout_s: float, started: float) -> dict[str, Any]:
                     ))
             if not miners_stopped and head > last_cutoff + 5:
                 replayer.halt.set()
-                stop([p for p in processes if p.name != "validator"])
+                stop([p for p in processes if not p.name.startswith("validator")])
                 miners_stopped = True
                 say(f"round {rounds} closed at block {last_cutoff}: miners stopped; waiting for every horizon")
             pending = store_rows(store, "SELECT COUNT(*) FROM instances WHERE round_id <= ? AND resolved = 0", (rounds,))
@@ -617,9 +642,12 @@ def run(rounds: int, timeout_s: float, started: float) -> dict[str, Any]:
     revealed = chain.client.query_map(bt.storage.Commitments.RevealedCommitments, [netuid])
     report["chain_revealed_commitments"] = {labels.get(str(hk), str(hk)[:10]): len(v or []) for hk, v in revealed}
     report["drand_on_chain"]["last_stored_round_end"] = chain.client.query(bt.storage.Drand.LastStoredRound)
+    validator_keys = {validator.hotkey_ss58} | ({second.hotkey_ss58} if second else set())
+    labels |= {second.hotkey_ss58: "validator2"} if second else {}
     score_hashes = {
-        labels.get(c.hotkey, c.hotkey[:10]): sha256_field(c.fields) for c in host.commitments(netuid, head)
-        if c.hotkey == validator.hotkey_ss58
+        labels.get(c.hotkey, c.hotkey[:10]): {"sha256": sha256_field(c.fields), "round": round_field(c.fields)}
+        for c in host.commitments(netuid, head)
+        if c.hotkey in validator_keys
     }
     report["validator_score_hash_on_chain"] = score_hashes
 
@@ -630,7 +658,7 @@ def run(rounds: int, timeout_s: float, started: float) -> dict[str, Any]:
         timelock=DrandTimelock(),
         store=Store(store),
     )
-    hidden = frozenset({uids["validator"]} | ({owner_uid} if owner_uid is not None else set()))
+    hidden = frozenset({uids["validator"], uids.get("validator2", uids["validator"])} | ({owner_uid} if owner_uid is not None else set()))
     table_block = int(report["validator_weights_log"][-1][0]) if report["validator_weights_log"] else host.finalized()
     report["score_table"] = format_table(rescore.score(table_block), labels, hide=hidden)
     for line in report["score_table"]:
@@ -641,7 +669,16 @@ def run(rounds: int, timeout_s: float, started: float) -> dict[str, Any]:
     incentives: dict[int, float] = {int(n.uid): float(n.incentive) for n in graph.neurons}
     others = [incentives[uids[name]] for name in ("persistence", "copier", "lazy", "replayer")]
     model_incentive = incentives[model_uid]
-    report["verdict"] = "pass" if model_incentive > 0.5 and all(x < 0.01 for x in others) else "fail"
+    agree = True
+    if second is not None:
+        first_hashes, second_hashes = round_hashes(store), round_hashes(RUN_DIR / "validator2.sqlite")
+        common_rounds = sorted(set(first_hashes) & set(second_hashes))
+        report["round_hashes"] = {r: [first_hashes[r], second_hashes[r]] for r in common_rounds}
+        agree = bool(common_rounds) and all(first_hashes[r] == second_hashes[r] for r in common_rounds)
+        say(f"two validators, separate stores: {len(common_rounds)} rounds scored by both, identical hashes: {agree}")
+    report["validators_agree"] = agree
+    passed = model_incentive > 0.5 and all(x < 0.01 for x in others) and agree
+    report["verdict"] = "pass" if passed else "fail"
     say(f"verdict: {report['verdict']} (model incentive {model_incentive:.4f}, others max {max(others):.4f})")
     return report
 

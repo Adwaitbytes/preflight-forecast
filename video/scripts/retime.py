@@ -6,6 +6,7 @@ two transcriptions' word times; positions, clip starts and clip ends are mapped 
 
 import re
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 ANCHORS = {
@@ -25,7 +26,7 @@ def mapper(anchors):
     def t(x: float) -> float:
         if x <= anchors[0][0]:
             return x
-        for (a0, b0), (a1, b1) in zip(anchors, anchors[1:]):
+        for (a0, b0), (a1, b1) in pairwise(anchors):
             if x <= a1:
                 return round(b0 + (x - a0) * (b1 - b0) / (a1 - a0), 2)
         a, b = anchors[-1]

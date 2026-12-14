@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from ..codec import Slot
 from ..registry import FamilySpec, Registry
+from ..snapshots import grid_blocks
 from ..source import NeuronState, SourceView, SubnetNeurons, SubnetState, universe
 from .base import Instance, ProbabilityFamily, Truth, burn_tao, climatological_rate
 
@@ -97,16 +98,40 @@ class Prune(ProbabilityFamily):
         return self._history[origin]
 
     def history(self, view: SourceView, cutoff: int, samples: int | None = None) -> list[tuple[int, int, bool]]:
-        """Every outcome over the trailing history that had resolved by `cutoff`."""
+        """Every outcome over the trailing history that had resolved by `cutoff`.
+
+        Origins sit on a fixed grid of the round length, so every round's baseline reads
+        the same blocks, and a validator can record them as the head passes them."""
         step = self.registry.delta_blocks
         count = samples if samples is not None else max(1, self.registry.history_blocks // step)
+        latest = cutoff - self.horizon_blocks
+        latest -= latest % step
         out: list[tuple[int, int, bool]] = []
         for j in range(count):
-            origin = cutoff - self.horizon_blocks - j * step
+            origin = latest - j * step
             if origin < 0:
                 break
             out.extend(self.outcomes_from(view, origin))
         return out
+
+    def snapshot_blocks(self, low: int, high: int) -> list[int]:
+        """History origins on the round-length grid, and the blocks one horizon later
+        where their outcomes are read."""
+        step = self.registry.delta_blocks
+        return sorted(
+            set(grid_blocks(low, high, step)) | set(grid_blocks(low, high, step, self.horizon_blocks))
+        )
+
+    def record(self, view: SourceView, block: int) -> None:
+        step = self.registry.delta_blocks
+        if block % step == 0:
+            self.instances(view, block)
+        origin = block - self.horizon_blocks
+        if origin >= 0 and origin % step == 0:
+            self.outcomes_from(view, origin)
+
+    def record_cutoff(self, view: SourceView, instance: Instance, cutoff: int) -> None:
+        self._holds(view, instance, cutoff, cutoff)
 
     def reference(self, view: SourceView, instance: Instance, cutoff: int) -> Slot:
         same = [pruned for _, bucket, pruned in self.history(view, cutoff) if bucket == instance.bucket]

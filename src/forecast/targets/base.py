@@ -21,9 +21,13 @@ from dataclasses import dataclass
 from ..codec import Prob, Quantiles, Slot, SlotKind
 from ..registry import FamilySpec, Registry
 from ..scoring import empirical_quantile
+from ..snapshots import grid_blocks
 from ..source import RAO_PER_TAO, SourceView
 
 LOG_FLOOR = 1e-9
+# Source blocks every family records at as the head passes them (snapshots.py): the burn
+# day-average samples on this grid, and every registry's round length is a multiple of it.
+SNAPSHOT_GRID = 300
 
 type Truth = float | bool
 
@@ -88,6 +92,22 @@ class TargetFamily(ABC):
         """g(y_C) for continuous families, used to move B2 forward a round. None for prob."""
         del view, instance, cutoff
         return None
+
+    # --- snapshots (validator-owned state, no archive) -----------------------------------
+
+    def snapshot_blocks(self, low: int, high: int) -> list[int]:
+        """The source blocks in [low, high] whose state this family will read later, so a
+        validator on a lite node must record them while they are at the head."""
+        return grid_blocks(low, high, SNAPSHOT_GRID)
+
+    def record(self, view: SourceView, block: int) -> None:
+        """Read, through a recording view, what this family needs from `block`."""
+        self.instances(view, block)
+
+    def record_cutoff(self, view: SourceView, instance: Instance, cutoff: int) -> None:
+        """Read what resolving `instance` will need from the cutoff block, which is long
+        out of a lite node's state window by the time the horizon ends."""
+        self.persistence(view, instance, cutoff)
 
     # --- section 5.9 ---------------------------------------------------------------------
 
