@@ -1,0 +1,107 @@
+"""prune: will the hotkey holding a UID lose it within the horizon?
+
+Instances, fixed at O_r: on the full subnets with the most pool TAO, the `per_subnet`
+non-immune UIDs with the lowest emission, the ones a new registration replaces first.
+Their rank among those is the instance's bucket.
+
+    event = the hotkey that held `uid` at the cutoff no longer holds it at T,
+            or re-registered into it after the cutoff
+
+An instance whose UID already changed hands between O_r and the cutoff is void: its
+outcome was public before the forecast closed. The baseline B1 is the smoothed rate at
+which same-bucket instances were pruned over the trailing history, all of it resolved
+before the cutoff.
+"""
+
+from __future__ import annotations
+
+from ..codec import Slot
+from ..registry import FamilySpec, Registry
+from ..source import SourceView, SubnetState, universe
+from .base import Instance, ProbabilityFamily, Truth, burn_tao, climatological_rate
+
+
+def _full(state: SubnetState) -> bool:
+    return state.full
+
+
+class Prune(ProbabilityFamily):
+    def __init__(self, spec: FamilySpec, registry: Registry, exclude: frozenset[int]) -> None:
+        super().__init__(spec, registry, exclude)
+        self._history: dict[int, list[tuple[int, int, bool]]] = {}
+
+    def instances(self, view: SourceView, open_block: int) -> list[Instance]:
+        out: list[Instance] = []
+        for netuid in universe(view, open_block, self.spec.subnets, self.exclude, where=_full):
+            state = view.neurons(netuid, open_block)
+            if state is None:
+                continue
+            candidates = sorted(
+                (
+                    n
+                    for n in state.neurons
+                    if open_block - n.block_at_registration >= state.immunity_period
+                ),
+                key=lambda n: (n.emission_rao, n.uid),
+            )
+            for rank, neuron in enumerate(candidates[: self.spec.per_subnet]):
+                out.append(
+                    Instance(
+                        family_id=self.id,
+                        key=f"sn{netuid}/uid{neuron.uid}/{neuron.hotkey}",
+                        netuid=netuid,
+                        uid=neuron.uid,
+                        hotkey=neuron.hotkey,
+                        bucket=rank,
+                    )
+                )
+        return out
+
+    def _holds(self, view: SourceView, instance: Instance, block: int, since: int) -> bool | None:
+        """Whether the instance's hotkey still holds its UID at `block`, unbroken since `since`."""
+        state = view.neurons(instance.netuid, block)
+        if state is None or instance.uid is None:
+            return None
+        holder = state.holder(instance.uid)
+        if holder is None:
+            return False
+        return holder.hotkey == instance.hotkey and holder.block_at_registration <= since
+
+    def resolve(self, view: SourceView, instance: Instance, cutoff: int, resolve: int) -> Truth | None:
+        held_at_cutoff = self._holds(view, instance, cutoff, cutoff)
+        if not held_at_cutoff:
+            return None  # unknown, or already gone before the forecast closed
+        held_at_end = self._holds(view, instance, resolve, cutoff)
+        return None if held_at_end is None else not held_at_end
+
+    def outcomes_from(self, view: SourceView, origin: int) -> list[tuple[int, int, bool]]:
+        """(netuid, bucket, pruned) for every instance the family would have drawn at
+        `origin`, resolved at origin + horizon."""
+        if origin not in self._history:
+            outcomes: list[tuple[int, int, bool]] = []
+            for instance in self.instances(view, origin):
+                held = self._holds(view, instance, origin + self.horizon_blocks, origin)
+                if held is not None and instance.bucket is not None:
+                    outcomes.append((instance.netuid, instance.bucket, not held))
+            self._history[origin] = outcomes
+        return self._history[origin]
+
+    def history(self, view: SourceView, cutoff: int, samples: int | None = None) -> list[tuple[int, int, bool]]:
+        """Every outcome over the trailing history that had resolved by `cutoff`."""
+        step = self.registry.delta_blocks
+        count = samples if samples is not None else max(1, self.registry.history_blocks // step)
+        out: list[tuple[int, int, bool]] = []
+        for j in range(count):
+            origin = cutoff - self.horizon_blocks - j * step
+            if origin < 0:
+                break
+            out.extend(self.outcomes_from(view, origin))
+        return out
+
+    def reference(self, view: SourceView, instance: Instance, cutoff: int) -> Slot:
+        same = [pruned for _, bucket, pruned in self.history(view, cutoff) if bucket == instance.bucket]
+        return climatological_rate(sum(same), len(same))
+
+    def manipulation_cost_tao(self, view: SourceView, instance: Instance, block: int) -> float | None:
+        """On a full subnet one registration replaces the weakest non-immune UID."""
+        return burn_tao(view, instance.netuid, block)
