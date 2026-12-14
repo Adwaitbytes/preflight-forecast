@@ -44,6 +44,8 @@ def test_a_round_is_filed_whole_and_read_back(tmp_path: Path) -> None:
     assert store.last_round() == 3 and store.has_round(3) and not store.has_round(4)
     assert store.participants() == {3: frozenset({"hk-a", "hk-b"})}
     assert store.insider_coldkeys(3) == frozenset({"ck-a", "ck-b"})
+    assert store.insider_coldkeys(3, through=9) == store.insider_coldkeys(3)
+    assert store.insider_coldkeys(4, through=9) == frozenset()
     assert store.commitment_summary(3) == {"hk-a": "admitted", "hk-b": Rejection.S2_OUTSIDE_WINDOW.value}
     assert len(store.admitted_digests()) == 1
     records = store.records()

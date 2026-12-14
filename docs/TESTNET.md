@@ -156,25 +156,27 @@ Miner rows show `status: sealed` with a `reveals_at` time about one round after 
 ## 9. Run the validators
 
 ```bash
-NETWORK=test SOURCE=archive NETUID=<NETUID> WALLET=pf-val  HOTKEY=default uv run python neurons/validator.py
-NETWORK=test SOURCE=archive NETUID=<NETUID> WALLET=pf-val2 HOTKEY=default uv run python neurons/validator.py --store validator2.sqlite
+NETWORK=test SOURCE=finney NETUID=<NETUID> WALLET=pf-val  HOTKEY=default uv run python neurons/validator.py
+NETWORK=test SOURCE=finney NETUID=<NETUID> WALLET=pf-val2 HOTKEY=default uv run python neurons/validator.py --store validator2.sqlite
 ```
 
-**Networks.** `NETWORK` is the host chain, where commitments and weights live. `SOURCE` is the chain being forecast. It is mainnet even during the hackathon, because that is where the real economics happen; `archive` (the default) is the public mainnet archive endpoint, which the baselines need for 30 days of history. Both reads go through `bt.Subtensor(...)`. The public archive meters historical reads, so they are kept on disk in `source_cache.sqlite` by default (`--source-cache <file>` moves it).
+**Networks.** `NETWORK` is the host chain, where commitments and weights live. `SOURCE` is the chain being forecast: mainnet, because that is where the real economics happen. **A lite node is enough.** `finney` is the public mainnet entrypoint; any lite node works. The validator reads only state within 200 blocks of the source head (`--state-window`) and records what its families will need later (round opens and cutoffs, resolve blocks, the prune history grid, burn samples) into the `source_snapshots` table of its own store, then resolves from there (MECHANISM.md 6.3). Keep it running: an outage longer than the window voids the instances whose blocks it missed, for that validator. `--no-snapshots` restores the old behaviour, which needs an archive (`SOURCE=archive`) for 30 days of history.
 
 **What a validator does:**
 
-1. Snapshot `CommitmentOf` at every `C_r`.
+1. Record source snapshots as the head passes them, and snapshot `CommitmentOf` at every `C_r`.
 2. Decrypt locally after the reveal round.
 3. Resolve truth on the source chain.
 4. Score.
-5. Commit a `Sha256` of its score table.
+5. Once a round's inputs settle, hash its score table, log `round r score table sha256 ...`, and commit it as a `Sha256` field plus `Raw` bytes `pf-round:<r>`.
 6. Call `bt.SetWeights(..., version_key=1)` once per tempo. Commit-reveal is on, so the SDK sends a timelocked commit, and the chain reveals it one tempo later.
 
 **Check it worked:**
 
 ```bash
-btcli -n test query commitments --netuid <NETUID>      # both validators show the SAME sha256 per round
+btcli -n test query commitments --netuid <NETUID>      # both validators show the SAME sha256 for the same pf-round
+uv run python scripts/recompute_round.py <ROUND> --snapshots validator.sqlite --netuid <NETUID> --network test
+uv run python scripts/board.py --store validator.sqlite --source "testnet netuid <NETUID>"   # docs/board/ for GitHub Pages
 btcli -n test subnets metagraph <NETUID>               # after a tempo: incentive on the eligible miner(s)
 preflight doctor <MINER_HOTKEY_SS58> --netuid <NETUID> --network test
 ```

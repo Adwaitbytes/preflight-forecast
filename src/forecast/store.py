@@ -125,6 +125,8 @@ class Pending:
     instance: Instance
     resolve_block: int
     source_cutoff: int
+    source_open: int = -1
+    resolution_round: int = 0
 
 
 class Store:
@@ -151,6 +153,10 @@ class Store:
                 self.db.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (key, value))
         elif row[0] != value:
             raise ValueError(f"this store was filed with {key}={row[0]}, not {value}")
+
+    def meta(self, key: str) -> str | None:
+        row = self.db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return None if row is None else str(row[0])
 
     # --- rounds --------------------------------------------------------------------------
 
@@ -290,12 +296,15 @@ class Store:
 
     def unresolved(self) -> list[Pending]:
         rows = self.db.execute(
-            "SELECT i.round_id, i.slot, i.family_id, i.instance, i.resolve_block, r.source_cutoff"
+            "SELECT i.round_id, i.slot, i.family_id, i.instance, i.resolve_block, r.source_cutoff,"
+            " r.source_open, i.resolution_round"
             " FROM instances i JOIN rounds r USING (round_id)"
             " WHERE i.resolved = 0 ORDER BY i.round_id, i.slot"
         )
         return [
-            Pending(int(r[0]), int(r[1]), str(r[2]), Instance(**json.loads(r[3])), int(r[4]), int(r[5]))
+            Pending(
+                int(r[0]), int(r[1]), str(r[2]), Instance(**json.loads(r[3])), int(r[4]), int(r[5]), int(r[6]), int(r[7])
+            )
             for r in rows
         ]
 
@@ -306,9 +315,26 @@ class Store:
                 (json.dumps(truth), int(void or truth is None), round_id, slot),
             )
 
-    def insider_coldkeys(self, round_id: int) -> frozenset[str]:
-        rows = self.db.execute("SELECT coldkey FROM participants WHERE round_id = ?", (round_id,))
+    def insider_coldkeys(self, round_id: int, through: int | None = None) -> frozenset[str]:
+        """Coldkeys holding a host UID at any cutoff from round `round_id` to `through`:
+        everyone whose forecasts an instance of that round can settle."""
+        last = round_id if through is None else max(round_id, through)
+        rows = self.db.execute(
+            "SELECT DISTINCT coldkey FROM participants WHERE round_id BETWEEN ? AND ? AND coldkey != ''",
+            (round_id, last),
+        )
         return frozenset(str(r[0]) for r in rows)
+
+    def instances_of(self, round_id: int) -> list[tuple[int, str, Instance]]:
+        """(slot, family id, instance) of every instance filed for a round, in slot order."""
+        rows = self.db.execute(
+            "SELECT slot, family_id, instance FROM instances WHERE round_id = ? ORDER BY slot", (round_id,)
+        )
+        return [(int(r[0]), str(r[1]), Instance(**json.loads(r[2]))) for r in rows]
+
+    def latest_opened_round(self) -> int | None:
+        row = self.db.execute("SELECT MAX(round_id) FROM commitments WHERE slots IS NOT NULL").fetchone()
+        return None if row[0] is None else int(row[0])
 
     # --- scoring inputs ------------------------------------------------------------------
 

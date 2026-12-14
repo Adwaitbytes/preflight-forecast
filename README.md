@@ -2,6 +2,8 @@
 
 **A Bittensor subnet that pays miners to forecast which UIDs get pruned next, scored against the chain itself.**
 
+[![ci](https://github.com/Adwaitbytes/preflight-forecast/actions/workflows/ci.yml/badge.svg)](https://github.com/Adwaitbytes/preflight-forecast/actions/workflows/ci.yml)
+
 Track 1, Build a Subnet. 2026 Bittensor Global Hackathon. Built by Adwait Keshari ([@Adwaitbytes](https://github.com/Adwaitbytes)).
 
 | | |
@@ -20,7 +22,16 @@ Track 1, Build a Subnet. 2026 Bittensor Global Hackathon. Built by Adwait Keshar
 
 Every UID on Bittensor can be replaced by a new registration once its immunity ends. On a full subnet the chain replaces the non-immune UID with the lowest emission. Over the 41 days of mainnet in our backtest, **15.3% of UIDs changed hands within a 7-day window** and 3.4% within a single day ([backtest/REPORT.md](backtest/REPORT.md), prune table).
 
-Losing a UID means losing the registration burn and the seat's future earnings. Nobody publishes a calibrated answer to "how likely is this UID to be gone next week?". People guess from the metagraph.
+Losing a UID means losing the registration burn and the seat's future earnings. Explorers show where a UID sits in the pruning order, but a rank is not an answer to "how likely is this UID to be gone next week?", and no public tool scored such odds against what actually happened.
+
+## What is new, and what is not
+
+Prune ranks and deregistration flags are already public: Taostats, TAO.app and subnet-doctor show where a UID sits in the pruning order. drand timelock sealing is already used by subnets 6 (Numinous), 123 (MANTIS) and 89, and Brier or CRPS skill over a reference forecast is used by Numinous and Synth. We do not claim any of those. What Preflight Forecast adds:
+
+- **Scored probabilistic odds.** A calibrated probability that a UID is gone within 1 or 7 days, scored after the fact, where the public tools show a rank or a flag.
+- **The chain as the judge.** Every outcome is a read of public chain state at a block fixed in advance: no oracle, no labels.
+- **Skill over free baselines.** Miners are paid only for beating the stronger of the trailing prune rate of the UID's rank and the lagged miner consensus, which is still sealed when a round closes, so nobody can submit it.
+- **Burn quantiles.** A 1-day quantile forecast of each subnet's registration burn, at low weight.
 
 ## The commodity: prune-risk forecasts
 
@@ -35,6 +46,14 @@ A probability, per UID, that the hotkey holding it loses it within 1 day or 7 da
 
 Demand is already visible: one outside integration has called Preflight's "should I mine this subnet?" endpoint about 2,000 times since 9 November 2026 ([docs/MECHANISM.md](docs/MECHANISM.md), section 8.2).
 
+## Already in users' hands: Prune Radar
+
+The commodity ships today. **Prune Radar** in Preflight ([preflight-lemon.vercel.app/radar](https://preflight-lemon.vercel.app/radar)) shows per-UID prune risk for any subnet, with the API `/v1/forecast/prune/{network}/{netuid}`, the Telegram command `/risk`, the MCP tool `prune_risk`, a prune-risk block in Doctor reports and watch alerts at 50%. It was added during the hackathon (Preflight commit `3caa06a`, 15 December 2026) as this subnet's first consumer. Today it runs a reference model; when the subnet is live, the miners' consensus replaces it.
+
+![Prune Radar on SN19](docs/img/prune-radar-sn19.png)
+
+Its held-out metrics on mainnet: 7-day Brier skill **+0.435** [0.416, 0.454], AUC 0.926; 1-day **+0.301** [0.287, 0.314], AUC 0.939. It runs hot at 7 days: its forecasts summed to 47,270 expected prunes against 40,362 seats actually pruned. Calibration of exactly that kind is what the subnet's proper scores pay miners to fix.
+
 ## Why Bittensor
 
 Prune risk is a problem where better models win by a wide margin, and where no single model is the last word. On 41 days of mainnet the spread between ordinary models is large ([backtest/REPORT.md](backtest/REPORT.md)):
@@ -47,7 +66,7 @@ Prune risk is a problem where better models win by a wide margin, and where no s
 
 Those are off-the-shelf models with about 22 features. The gap from the rule to gradient boosting is the room miners compete in, and the best miners will add signals we did not use. A subnet turns that into a running competition with a public, verifiable score, instead of one team's model that stops improving.
 
-Validators need no trust and no private data: the truth is public chain state, read from an archive node once the horizon passes.
+Validators need no trust and no private data: the truth is public chain state. A validator needs only a lite node: it records the state it will need while that state is at the head, and resolves from its own store (MECHANISM.md 6.3).
 
 ## How it works
 
@@ -59,7 +78,7 @@ flowchart LR
     B --> C["set_commitment on the subnet"]
     C --> D["Cutoff C_r: validator snapshots all commitments"]
     D --> E["drand round published: validator decrypts locally"]
-    E --> F["Horizon passes: truth read from mainnet archive"]
+    E --> F["Horizon passes: truth from state the validator recorded at the head"]
     F --> G["Score: Brier and pinball skill vs free baselines"]
     G --> H["Gate, pool duplicates, softmax"]
     H --> I["SetWeights with commit-reveal"]
@@ -68,7 +87,7 @@ flowchart LR
 1. **Commit.** At the start of round `r`, the instances to forecast are fixed from chain state, so every miner knows the question. A miner builds a compact binary payload (MECHANISM.md 3.4), binds it to its hotkey, the netuid, the round and the registry hash, seals it with `bittensor.timelock` and submits one `Commitments.set_commitment`.
 2. **Cutoff.** At block `C_r` the validator snapshots `CommitmentOf` and admits only commitments that pass checks S1 to S6 (registered, inside the window, one field of at most 960 bytes, opening inside the embargo, no replayed ciphertext).
 3. **Reveal.** Once drand publishes the round, every validator rebuilds the envelope from chain fields and decrypts it locally. No miner has to reveal anything, so nobody can withhold a reveal.
-4. **Resolve.** When the horizon has passed and the block is final, the validator reads the outcome from mainnet.
+4. **Resolve.** When the horizon has passed and the block is final, the validator reads the outcome from mainnet state it recorded itself from a lite node, so no archive is needed.
 5. **Score.** Per family, ratio-of-sums skill against a public baseline, `1 - sum(miner loss) / sum(baseline loss)`, with Brier loss for probabilities and pinball loss for quantiles, over a 7-day window (28 testnet rounds).
 6. **Weights.** Miners that pass the burn-in and significance gate share weight through a softmax over skill. If nobody beats the baseline, all weight goes to the owner UID, which burns it.
 
@@ -83,7 +102,7 @@ The full specification is [docs/MECHANISM.md](docs/MECHANISM.md). The short vers
 - **Weights.** `w_i ∝ exp(BETA x S_i)` over eligible miners, with BETA = 15 on a 7-day window as the backtest recommends: a real 0.19 skill gap gives about a 17x weight ratio, while one standard deviation of noise moves weights only about 1.25x (REPORT.md, answer (d)).
 - **Families** (`registry/testnet.json`, `registry/v1.json`): 7-day prune risk (weight 0.6), 1-day prune risk (0.3), 1-day burn quantiles (0.1); pay per seat is disabled, as the backtest advises. Prune instances are the 8 UIDs nearest the prune line on each of the 10 full subnets with the most pool TAO, so a round has at most 160 probability slots, not every UID on the network.
 - **Window.** 7 days in both registries: 28 rounds of 1,800 blocks on testnet, 7 rounds of 7,200 blocks in production.
-- **Determinism.** Every sum runs in a fixed order through `math.fsum`, so two honest validators produce the same score table bit for bit. Each validator commits the table's SHA-256 on chain as an audit trail.
+- **Determinism.** Every sum runs in a fixed order through `math.fsum`, so two honest validators produce the same score table bit for bit. Each validator hashes every settled round's score table, logs it, and commits it on chain with the round number; `scripts/recompute_round.py <round>` rebuilds the same hash from host chain data plus the validator's snapshot set.
 
 ### Anti-gaming
 
@@ -96,7 +115,7 @@ The full specification is [docs/MECHANISM.md](docs/MECHANISM.md). The short vers
 | Sybils with spread-out variants | Burn per seat, same-coldkey and near-duplicate pooling, significance gate, many instances per window | simulator `sybil-1..3`: pooled into one component, weight 0 |
 | Skipping hard instances | Abstaining scores twice the baseline loss; coverage must be at least 0.8 | simulator `lazy`: coverage 0.05, weight 0 |
 | Weight copying by validators | Commit-reveal on weights; honest computation is cheap; copiers cannot change what miners earn | MECHANISM.md 5.3 |
-| Forcing a prune to make a forecast true | Costs a registration burn per push; the payoff per instance is bounded by `Gain <= W x E_round x (BETA / 4) x dS_max`, instances failing `C_manip >= 3 x Gain` are dropped, and the host netuid is never a target | MECHANISM.md 5.9, `src/forecast/targets/base.py` |
+| Forcing a prune to make a forecast true | Outcomes are voided when an insider coldkey (any host UID holder) registered on the target subnet after the round opened, or owns the UID itself; the payoff bound counts every round one forced prune settles. **Not solved on mainnet:** a forced prune costs 0.0005 TAO on most large subnets, below the gain bound at any real host emission, and fresh coldkeys evade the void (numbers in MECHANISM.md 5.9) | `scripts/manipulation_cost.py`, `src/forecast/targets/` |
 | Late commitments | Not in the cutoff snapshot | simulator `late`: rejected every round |
 
 ## Results
@@ -167,7 +186,7 @@ cd preflight-forecast
 uv sync
 ```
 
-**Checks.** 361 tests pass, and ruff and strict pyright are clean (15 December 2026).
+**Checks.** 377 tests pass, and ruff and strict pyright are clean (15 December 2026).
 
 ```sh
 uv run ruff check
@@ -186,7 +205,7 @@ uv run python scripts/simulate.py --no-skill    # no model miner: the owner burn
 
 The backtest data in `backtest/data/` is not in git because of its size. Without it, the simulator falls back to the synthetic world.
 
-**Miner and validator dry runs.** Both read the live chain, print what they would send and submit nothing. No wallet is needed. Historical source reads go through the public archive, which meters them, so a first run can take several minutes; those reads are kept on disk in `source_cache.sqlite` (`--source-cache <file>` moves it).
+**Miner and validator dry runs.** Both read the live chain, print what they would send and submit nothing. No wallet is needed. The validator reads only recent state and records what it needs into its store (`--state-window`, default 200 blocks; `--no-snapshots` reads history from an archive instead). The miner's strategies read history, which goes through the public archive and is kept on disk in `source_cache.sqlite` (`--source-cache <file>` moves it).
 
 ```sh
 uv run python neurons/miner.py --netuid <NETUID> --hotkey-ss58 <HOTKEY_SS58> --dry-run
@@ -196,6 +215,8 @@ uv run python neurons/validator.py --netuid <NETUID> --dry-run --once
 Flags fall back to the environment variables `NETWORK` (host chain, default `test`), `SOURCE` (the chain being forecast, default `archive`), `NETUID`, `WALLET` and `HOTKEY`. Miner strategies: `persistence` (submits the baseline; expected weight 0), `trend` (the reference model: logistic prune risk on chain features, persistence quantiles for burn unless a trend is significant) and `lag-copy --copy-hotkey <SS58>` (a deliberate copier for the demo).
 
 **Localnet.** `uv run python scripts/localnet_e2e.py` runs the whole subnet on a real local subtensor chain, from a fresh container to on-chain weights, in about 31 minutes. It uses drand-sealed commitments, the real neuron processes, commit-reveal weights, and the backtest's mainnet panels replayed as the source. The honest model ends with incentive 1.0; persistence, the copier, the lazy miner and the replayer end with 0. The output and every difference from testnet are in [docs/LOCALNET_RUN.md](docs/LOCALNET_RUN.md).
+
+**Audit and board.** `uv run python scripts/recompute_round.py <round> --snapshots validator.sqlite --netuid <NETUID>` rebuilds a round's score-table hash from chain data plus the snapshot set. `uv run python scripts/board.py --store validator.sqlite --source "<where>"` exports the public board to `docs/board/` (consensus prune odds, the skill leaderboard, round hashes and a reliability chart), a static page for GitHub Pages. `uv run python scripts/manipulation_cost.py` prints the forced-prune cost numbers of MECHANISM.md 5.9 from the backtest panel.
 
 **Testnet.** Wallets, funding, subnet creation, hyperparameters, registration, the registry-hash commitment and running miners and validators are in [docs/TESTNET.md](docs/TESTNET.md), with every `btcli` flag checked against bittensor 11.3.
 
@@ -230,27 +251,31 @@ src/forecast/
   prune_model.py  prune-risk features and a pure-Python logistic regression
   host.py         Commitments, Uids and Owner reads; set_commitment; SetWeights
   source.py       mainnet reads with an SQLite cache and archive backoff
+  snapshots.py    validator-owned source snapshots: resolution from a lite node
+  recompute.py    rebuild a round's score table from host data and a snapshot set
+  board.py        the public board: consensus odds, leaderboard, hashes, reliability
   store.py        validator SQLite cache, pinned to one registry hash
   sim/            fake chain, fake drand, worlds and attacker actors
 neurons/          miner.py and validator.py entry points
-scripts/          simulate.py, localnet_e2e.py
+scripts/          simulate.py, localnet_e2e.py, recompute_round.py, board.py, manipulation_cost.py
 registry/         v1.json (production), testnet.json and localnet.json
-tests/            361 unit, property and simulation tests, plus 4 live chain tests
+tests/            377 unit, property and simulation tests, plus 4 live chain tests
 backtest/         data fetch, panels, models, REPORT.md and results/
 docs/             MECHANISM.md, TESTNET.md, PITCH.md, SUBMISSION.md, JUDGING.md
 ```
 
 ## Status and what is next
 
-Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 361 tests pass, and ruff and strict pyright are clean.
+Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 377 tests pass, and ruff and strict pyright are clean.
 
 Not done yet, stated plainly:
 
 - **Testnet netuid**, live evidence and the demo video.
-- **No live dry run yet.** The public archive refused the reference miner's historical reads (`budget_exhausted`) while the backtest was fetching from the same address. The reads are cached on disk and retried with backoff, but a first live run needs either budget or a private archive node.
+- **The validator no longer needs an archive** (it records its own snapshots from a lite node), but the reference miner's strategies still read history, so a miner on the public archive can hit its `budget_exhausted` limit.
+- **Forced prunes on mainnet.** At today's 0.0005 TAO burns the cost bound does not protect prune targets with real emission behind them, and fresh coldkeys evade the insider void (MECHANISM.md 5.9). Testnet is unaffected; mainnet needs a fresh-coldkey detection rule first.
 - **Coverage.** Each prune slot is one UID. The shipped registries draw at most 160 probability slots and 8 quantile slots a round (a 495-byte payload in one 960-byte field), so prune instances are the UIDs nearest the prune line on the largest full subnets, not every UID on the network. Covering more means a larger field budget or splitting the payload across the 3 commitment fields the chain allows.
 - **A stronger reference miner.** The shipped model is a logistic regression on 12 features, the light version of the backtest's gradient boosting. It earns +0.22 in the replay; the backtest's gradient boosting suggests a dedicated miner can do much better.
-- **Planned, not built.** Preflight's next-epoch projection inside the baseline (MECHANISM.md 4.2); the `probation_1d` burn-in family (MECHANISM.md 2.2); a calibrated manipulation bound (both registries set `e_round_tao` to 0, so it admits every instance until mainnet).
+- **Planned, not built.** Preflight's next-epoch projection inside the baseline (MECHANISM.md 4.2); the `probation_1d` burn-in family (MECHANISM.md 2.2).
 - **The 7-day backtest** rests on about one to two independent test weeks and needs revalidating on a longer window.
 
 ## Roadmap to mainnet
@@ -265,6 +290,10 @@ Not done yet, stated plainly:
 ## Disclosure
 
 **Pre-existing project.** Adwait Keshari also built **Preflight** ([site](https://preflight-lemon.vercel.app), [repo](https://github.com/Adwaitbytes/preflight)), a read-only Bittensor debugger: a CLI, site, `/v1` API, MCP server for Claude and Telegram bot that explain why a miner earns nothing, predict the next epoch and decode failed transactions. Preflight was built at the Bittensor Builders House in October 2026 and won its Best Developer track. Its last commit is dated 24 November 2026, before this hackathon started on 27 November.
+
+**Prune Radar (hackathon-period work in Preflight).** Prune Radar ([/radar](https://preflight-lemon.vercel.app/radar), `/v1/forecast/prune/{network}/{netuid}`, Telegram `/risk`, MCP `prune_risk`, Doctor's prune-risk block and 50% watch alerts) was added to Preflight on 15 December 2026, commit `3caa06a`, during this hackathon. It is the subnet's first consumer, not part of the code submitted here; it runs a reference model until the subnet's consensus replaces it.
+
+**Name clash.** An unrelated hackathon project, [btpreflight](https://github.com/sunyeung222/btpreflight) (created 9 December 2026, Developer Tools track), is a preflight-check CLI for subnet operators with a similar name. It is not ours, and neither Preflight nor Preflight Forecast uses or derives from it.
 
 **What is new and submitted for judging.** Everything in this repository. Its first commit is dated 15 December 2026. The mechanism and its specification, the timelock sealing and payload codec, the admission checks, target families, scoring engine, miner, validator, simulator, backtest and testnet runbook were all written here. No code in `src/`, `neurons/`, `scripts/` or `tests/` imports Preflight.
 

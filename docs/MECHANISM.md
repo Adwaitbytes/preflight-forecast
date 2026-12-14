@@ -3,7 +3,7 @@
 Version 1.0, 15 December 2026. Author: Adwait Keshari.
 Track 1 ("Build a Subnet"), 2026 Bittensor Global Hackathon.
 
-Preflight Forecast is a Bittensor subnet where miners forecast future Bittensor network quantities: the chance a UID is pruned within 1 or 7 days, and tomorrow's average registration burn on a subnet. Validators score each forecast against public chain state once its horizon has passed. Miners never serve an axon and validators never query one. Everything goes through the chain. Forecasts are sealed with drand timelock encryption inside on-chain commitments. Validators decrypt them after the cutoff, read the truth from an archive node, and set weights with commit-reveal.
+Preflight Forecast is a Bittensor subnet where miners forecast future Bittensor network quantities: the chance a UID is pruned within 1 or 7 days, and tomorrow's average registration burn on a subnet. Validators score each forecast against public chain state once its horizon has passed. Miners never serve an axon and validators never query one. Everything goes through the chain. Forecasts are sealed with drand timelock encryption inside on-chain commitments. Validators decrypt them after the cutoff, read the truth from source state they recorded themselves while it was at the head of a lite node (section 6.3), and set weights with commit-reveal.
 
 The design has five load-bearing ideas:
 
@@ -11,7 +11,14 @@ The design has five load-bearing ideas:
 2. **Seal with timelock, not hash-and-reveal.** The chain and drand open the forecast. A miner never has to reveal it, so nobody can withhold a reveal.
 3. **Bind every payload to its hotkey and round.** A copied ciphertext opens to someone else's name and scores nothing.
 4. **Use one deterministic function of public data.** Validators read the same blocks and the same drand rounds, apply the same formulas and get the same weights.
-5. **Bound the reward from manipulation below its cost.** A target is admitted only if moving its outcome costs more than the most emission that move could earn.
+5. **Bound the reward from manipulation below its cost.** A target is admitted only if moving its outcome costs more than the most emission that move could earn. Section 5.9 measures that cost on mainnet and says where it does not hold.
+
+**What is new here, and what is not.** Prune ranks and deregistration flags are already public: Taostats, TAO.app and subnet-doctor show where a UID sits in the pruning order. drand timelock sealing is already in use on subnets 6 (Numinous), 123 (MANTIS) and 89. Brier and CRPS scoring and skill over a reference forecast are used by Numinous and Synth. This subnet does not claim any of those. What it adds is:
+
+- **scored probabilistic odds** that a UID is pruned within 1 or 7 days, where the public tools show a rank or a flag;
+- **the chain as the judge**: every outcome is a read of public chain state at a block fixed in advance, so there is no oracle and no human label;
+- **pay only for skill over two free baselines**, the trailing prune rate of the UID's rank and the lagged miner consensus, which nobody can submit because it is still sealed when a round closes;
+- **burn quantiles**: a 1-day quantile forecast of each subnet's registration burn, at low weight.
 
 ---
 
@@ -202,7 +209,7 @@ At host block `C_r`, the validator takes a snapshot:
 client.query_map(storage.Commitments.CommitmentOf, [NETUID], block=C_r)
 ```
 
-The same snapshot can be taken later from an archive node (verified up to 7 days back on testnet). A commitment in the snapshot is **admissible for round `r`** only if every check passes:
+The same snapshot can be taken later from an archive node (verified up to 7 days back on testnet), but the validator does not need to: it files each round within a few blocks of its cutoff. A commitment in the snapshot is **admissible for round `r`** only if every check passes:
 
 | # | Check | Rejects |
 |---|---|---|
@@ -450,7 +457,11 @@ The formulas use a fixed ordering and plain double arithmetic. Two honest valida
 
 **Version control.** The owner sets `weights_version = SPEC_VERSION`, and the chain rejects weights carrying an older `version_key`, so a validator running stale scoring code cannot set weights.
 
-**Audit trail.** Each validator also commits `Sha256(score_table_r)` as a plaintext field on the subnet, using about 100 bytes of its `MaxSpace` window. Anyone can check that the validators agree, and Preflight shows it.
+**Audit trail, per round.** Once every input of round `r` has settled (every instance resolving by `r` is resolved or void, and every admitted commitment of `r` and earlier is opened), the validator computes the score table of the window ending at `r` from its store alone: the roster and owner at `C_r`, and every record and forecast of round `r` and earlier (`Validator.round_table`). Its SHA-256 is stored in the `round_scores` table, logged as `round r score table sha256 ...`, and committed on the subnet as two plaintext fields, `Sha256(score_table_r)` and `Raw` bytes `pf-round:<r>` (about 80 bytes of the `MaxSpace` window). The table never changes once it settles, so the hash is a fixed fingerprint of the round.
+
+**Recomputing a round.** `scripts/recompute_round.py <r>` rebuilds that table without the validator: a fresh in-memory validator reads the host chain (uids, coldkeys, owner and commitments at every cutoff), opens the sealed forecasts through drand, and reads the source only from the validator's snapshot set (section 6.3), with no source node at all. It prints the hash and compares it with the stored one and with every validator commitment naming round `r`.
+
+**Two validators agree.** `tests/test_snapshots.py` runs two validators with separate stores on lite-node views of the same world: they store the same hash for every round, those hashes equal an archive-backed validator's, and a replay of the snapshot set reproduces rounds 6 and 12. On a real local subtensor chain, `scripts/localnet_e2e.py --validators 2 --lite` runs two validator processes with separate stores and passes only if their round hashes match (docs/LOCALNET_RUN.md).
 
 ### 5.9 Manipulating the target itself
 
@@ -476,7 +487,7 @@ dS_max(k) = omega_k * L_max(k) / sum_{n in R_k} L_{b,n} = omega_k * L_max(k) / (
 Gain(k) <= W * E_round * (BETA / 4) * dS_max(k)
 ```
 
-`E_round` is the miner emission per round in TAO.
+`E_round` is the miner emission per round in TAO. One forced prune settles every instance of the same UID whose horizon covers it, so for prune the code multiplies the bound by `min(W, ceil(h / DELTA))` (`repeats` in `src/forecast/targets/prune.py`): 7 for `prune_7d` on daily rounds.
 
 **The admission rule** (A3) requires:
 
@@ -493,11 +504,32 @@ C_manip(k) >= KAPPA * Gain(k),   KAPPA = 3
 - **Prune instances are drawn only from the 10 full subnets with the most pool TAO**, where burns are the most expensive, and each instance must pass the A3 bound.
 - **The Brier score limits the gain on likely events.** The UIDs that are cheapest to force out (the lowest-ranked) already have a high baseline probability, so forcing the event gains at most about `(1 - b)^2`.
 
-**Defence 3: voiding instances.**
+**Defence 3: voiding insider outcomes** (`void_at_resolve` in `src/forecast/targets/base.py` and `prune.py`).
 
 - **The host netuid is never a target.** Its own burn and prunes are trivially moved by its participants.
-- **Detection.** An instance is voided for every miner if, during `(t_C(r), T]`, a hotkey registered on subnet `s` has the same owner coldkey as a miner on the host subnet. The check (`void_at_resolve` in `src/forecast/targets/base.py`) reads each neuron's registration block and coldkey on `s` at `T`, against the host miners' coldkeys from the `Owner` map.
-- **Honest caveat.** Fresh coldkeys evade detection, so Defence 3 is a tripwire. Defences 1 and 2 carry the guarantee.
+- **Insider registrations.** An instance is voided for every miner if a hotkey registered on its subnet during `(O_r, T]` (from the moment the instance set is public, not only after the cutoff) is owned by an insider coldkey. Insiders are the owner coldkeys of every hotkey holding a host UID at any cutoff from `C_r` to the round before the instance resolves: everyone whose forecast that outcome settles.
+- **Insider UIDs.** A prune instance is also voided when the UID itself is owned by an insider coldkey, since its owner can let it go idle and forecast its own prune.
+- **Honest caveat.** Fresh coldkeys evade the coldkey check. We tested a stronger rule on the backtest and rejected it: voiding prunes whose replacement earns nothing would void most real prunes, because of the 55,157 UID replacements in the 41-day panel only 41.3% of the new holders earned anything 6 hours later, 42.8% a day later and 29.4% a week later (of those still holding the seat).
+
+**The numbers: what a forced prune costs on mainnet.** `uv run python scripts/manipulation_cost.py` reads the backtest's 41-day panel (166 snapshots, blocks 9,425,700 to 9,722,700) and the production registry:
+
+| Burn on the prune universe, every snapshot (TAO) | min | p10 | median | p90 |
+|---|---|---|---|---|
+| each of the 10 largest full subnets | 0.0005 | 0.0005 | 0.0005 | 1.0000 |
+| the cheapest of them at each snapshot | 0.0005 | 0.0005 | 0.0005 | 0.0005 |
+
+Most of the largest full subnets sit at the 0.0005 TAO minimum burn (SN64, SN4, SN8, SN9 and SN56 at the median snapshot); SN51 holds 0.5 TAO and SN3 and SN120 about 0.9 to 1 TAO. Forcing the UID at prune rank `k` takes `k + 1` registrations, each raising the burn by 26%: 0.0005 TAO for rank 0 and 0.010 TAO for rank 7 at the median burn.
+
+On the gain side, with the production registry (`W` = 7 daily rounds, `BETA` = 15, 80 prune instances per family per round, so `n` = 560 per window) and `L_max = 1` against the backtest's base-rate Brier (`Lbar_b` = 0.1313 at 7 days, 0.0334 at 1 day):
+
+| Family | omega | dS_max = omega / (n Lbar_b) | instances one forced prune settles |
+|---|---|---|---|
+| prune_7d | 0.6 | 0.00816 | 7 (the UID is drawn every day until it goes) |
+| prune_1d | 0.3 | 0.01604 | 1 |
+
+So `Gain <= 1.92 x E_round` per forced prune. Mainnet subnets paid their miners a median of 11.26 TAO per day over the panel (p10 5.37, p90 57.57, max 367.8, over 138 subnets), so at a median host the bound is 21.6 TAO against a cost of 0.0005 TAO. `KAPPA = 3` would need a 64.9 TAO burn; no universe burn in the panel clears it, and the most expensive one (2.84 TAO) clears it only while the host pays miners at most 0.49 TAO per day. The bound is loose (an honest forecaster's expected Brier loss is at most 0.25, not 1, so the realistic gain is at least 4 times smaller), but not loose enough to close a gap of four orders of magnitude.
+
+**What this means.** At December 2026 burns, registration cost does not protect a prune target on mainnet. Testnet is safe because its emission is worthless (`e_round_tao = 0`). Before mainnet, `e_round_tao` must be set to the host's real miner emission, and the A3 rule (`admit`) then drops every prune instance whose burn is below `KAPPA x Gain`, which today would be all of them. The prune families therefore launch on mainnet only with one of: a detection rule that fresh coldkeys cannot evade (the next candidate is a funding trace, since a fresh coldkey must receive the burn by an on-chain transfer, which a validator can see at the head), or a host emission small enough that the bound holds. Section 10 lists this as the first open risk.
 
 **Is forecasting something you can affect exploitable at all?** Only when the payoff from moving the outcome is larger than the cost of moving it. Defence 1 makes that comparison explicit and enforces it per family and per instance. The remaining exposure is the gap between the bound's assumptions and reality, such as `C_manip` estimates and correlated instances. Section 8 lists it.
 
@@ -543,7 +575,24 @@ def validator_loop():
         sleep_until_next_block_batch()
 ```
 
-**State.** It is all rebuildable from the chain. The local store is only a cache, so a validator that restarts re-derives everything from archive reads.
+**State.** The store holds the round records and the source snapshots (section 6.3). With the snapshot set, everything is rebuildable from public data: `scripts/recompute_round.py` does it for any round.
+
+### 6.3 Validator state without an archive node
+
+The public archive refused our historical reads (`budget_exhausted`), and a lite node keeps state for only about 256 blocks. So the validator does not read history at all. `src/forecast/snapshots.py` gives it a `SourceView` that answers from its own SQLite store and touches the live node only for blocks within 200 blocks of the finalized head (`--state-window`). Every live answer is recorded, as compressed JSON, never pickle, so a snapshot set can be shared and audited. A read that is neither recorded nor inside the window answers "no data", and the instance is voided for every validator alike.
+
+What it records, and when:
+
+| State | Read at | Why |
+|---|---|---|
+| subnet map (pool TAO, burns, fill) and neurons of the drawn subnets | the source block of each host cutoff, as soon as it is final | the next round's instance set (`O_r` is the previous cutoff) and the manipulation cost |
+| neurons of each instance's subnet | the round's source cutoff, when the round is filed | whether the UID still held its seat at the cutoff |
+| neurons of each instance's subnet | the resolve block `T = source cutoff + horizon`, as soon as it is final | the outcome and the insider check |
+| prune history: instance sets and outcomes | every multiple of `DELTA` on the source chain, and one horizon later | baseline B1 (history origins now sit on a fixed `DELTA` grid, so every round reads the same blocks) |
+| burns | every multiple of 300 blocks | the burn day-average and its B1 |
+| block timestamps and the host-time to source-block mapping | as they are searched | so the mapping replays without the node |
+
+The resolve block is now pure arithmetic (`source cutoff + horizon`), not a time lookup, so two validators can never file different ones. A round whose cutoff is already outside the window when the validator first sees it is filed with no instances, which a replay of the same set reproduces. A validator that starts late lacks the history before its start, so its B1 differs from an older validator's until `history_days + horizon` have passed; that is the one way two honest validators can disagree, and the snapshot set makes it visible. A fresh store files only the latest closed round, because older rounds can no longer be read from a lite node.
 
 **Cost.** Per round, the validator does about one `query_map`, a few hundred source reads, one drand fetch per distinct reveal round, and one weight transaction per tempo.
 
@@ -687,9 +736,9 @@ This is about as cheap as a subnet can be to run, so most emission goes to forec
 1. **Small, correlated universe.** There is a bounded set of subnets and only a few families. Instances within a round are correlated (one market-wide TAO move hits every pay target at once), so the effective sample size is smaller than the count. That weakens the luck and sybil defence in 5.2. Mitigation: a 7-day window, the significance gate, and backtested effective sample sizes.
 2. **Strong persistence.** On calm targets, every miner's skill may sit near 0. Emission then gets burned (section 4.8). That is correct, but it is unattractive to miners. The backtest must show residual uncertainty (A1) before a family ships.
 3. **Residual lag-copying** (5.1). Copying the best lagged miner can earn a little on slow targets. In the simulator replay it scores -0.16 against the reference model's +0.22. A longer embargo reduces this but delays the product.
-4. **The manipulation bound depends on its inputs** (5.9). `C_manip` is an estimate, and a determined, well-funded actor who values something besides emission (for example, a position in alpha) is outside the model.
+4. **The manipulation bound does not hold on mainnet at today's burns** (5.9). A forced prune costs 0.0005 TAO on most of the largest full subnets, against a worst-case gain of 1.92 rounds of host miner emission. The insider void catches a miner's own coldkeys but not fresh ones. Testnet is unaffected (worthless emission); mainnet needs a fresh-coldkey detection rule, or a small host emission, before the prune families carry real emission. A well-funded actor who values something besides emission (for example, a position in alpha) is outside the model either way.
 5. **Tournament payouts are not strictly proper** (4.8). A moderate `BETA` and long windows limit the gain from exaggeration, but do not remove it.
-6. **External dependencies.** drand availability (verifiable, but if it is unavailable, scoring is delayed until it returns); archive-node availability for historical reads; the 1,024-byte timelock cap (**UNVERIFIED**); the maximum `immunity_period` (**UNVERIFIED**).
+6. **External dependencies.** drand availability (verifiable, but if it is unavailable, scoring is delayed until it returns); a lite node that the validator polls at least once per 200 blocks (an outage longer than that voids the instances whose blocks it missed, for this validator only, until it imports a snapshot set); the 1,024-byte timelock cap (**UNVERIFIED**); the maximum `immunity_period` (**UNVERIFIED**).
 7. **Owner centralisation.** The owner chooses the targets. Mitigations: the registry hash is on chain, changes take effect two rounds later, and the A1 to A5 criteria are public. Choosing targets is still not decentralised.
 8. **Reflexivity.** Published forecasts can change behaviour. If miners leave a subnet forecast to pay little, it pays more. The score still uses the realised truth, but forecasts of reflexive quantities are harder, and miners have to model that feedback too.
 9. **Runtime upgrades.** Chain changes (for example, to burn mechanics) can break a family's continuity. The registry is versioned, and a family is retired when its semantics change.

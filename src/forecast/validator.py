@@ -260,7 +260,10 @@ class Validator:
             final_head = self.source.head() - self.registry.finality_blocks
         done = 0
         for pending in self.store.unresolved():
-            if pending.resolve_block > final_head:
+            # Insiders are everyone holding a host UID at a cutoff before T: the round
+            # before the resolution round, so wait until it is filed.
+            insiders_through = max(pending.round_id, pending.resolution_round - 1)
+            if pending.resolve_block > final_head or not self.store.has_round(insiders_through):
                 continue
             family = self.by_id.get(pending.family_id)
             if family is None:
@@ -272,7 +275,8 @@ class Validator:
                 pending.instance,
                 pending.source_cutoff,
                 pending.resolve_block,
-                self.store.insider_coldkeys(pending.round_id),
+                self.store.insider_coldkeys(pending.round_id, through=insiders_through),
+                since=pending.source_open if pending.source_open >= 0 else None,
             )
             self.store.save_resolution(pending.round_id, pending.slot, truth, void)
             done += 1

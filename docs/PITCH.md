@@ -8,13 +8,17 @@ A subnet that pays miners to forecast which Bittensor UIDs get pruned next, scor
 
 ## The problem
 
-Once its immunity ends, any UID on a full subnet can be replaced by a new registration. On mainnet, 15.3% of UIDs changed hands within a 7-day window over our 41-day backtest ([backtest/REPORT.md](../backtest/REPORT.md)). Every one of those is a lost burn and lost earnings for someone, and no one publishes a calibrated probability that it will happen.
+Once its immunity ends, any UID on a full subnet can be replaced by a new registration. On mainnet, 15.3% of UIDs changed hands within a 7-day window over our 41-day backtest ([backtest/REPORT.md](../backtest/REPORT.md)). Every one of those is a lost burn and lost earnings for someone. Explorers (Taostats, TAO.app, subnet-doctor) show the pruning rank; what they do not give is a probability that is scored against what actually happened.
+
+## What is new
+
+Not prune ranks (explorers show them), not timelock sealing (SN6, SN123 and SN89 use it), not skill scoring as such (Numinous, Synth). New: **scored probabilistic prune odds**, **the chain as the judge**, **pay only for skill over two free baselines**, one of which cannot be copied, and **burn quantiles**.
 
 ## Why it works as a subnet
 
 - **There is real room to compete.** On held-out mainnet data, 7-day prune risk goes from Brier skill 0.16 for the chain's own rule, to 0.31 for logistic regression, to 0.41 [0.40, 0.43] for gradient boosting (AUC 0.917). Better models earn visibly more.
 - **The truth is free and public.** Validators read the outcome from the chain. No labelling, no trusted oracle, no private data.
-- **It is cheap to run.** No axon, no servers. A miner sends one commitment per round; a validator does archive reads and one weight transaction per tempo.
+- **It is cheap to run.** No axon, no servers, no archive node. A miner sends one commitment per round; a validator reads recent state from a lite node, keeps its own snapshots, and sends one weight transaction per tempo.
 - **Copying does not pay.** Forecasts are timelock-sealed and bound to the hotkey. In the end-to-end simulation on 41 days of replayed mainnet, the reference model scores +0.22 and takes all the weight, while the copier, replayer, sybils, baseline submitter and lazy miner all score below zero and end at weight 0.
 - **Weights follow the backtest.** Softmax with BETA 15 over a 7-day window: a real 0.19 skill gap is about a 17x weight ratio, while one standard deviation of noise moves weights only about 1.25x ([backtest/REPORT.md](../backtest/REPORT.md) answer (d)).
 
@@ -40,10 +44,16 @@ Pricing below is a hypothesis to test, taken from [MECHANISM.md](MECHANISM.md) s
 
 Half of revenue buys the subnet's alpha and burns it on chain; half funds operations (MECHANISM.md 8.4). Better forecasts sell more, which raises the value of what miners earn. When no miner beats the baseline, the owner burns the miner share, so emission only pays for measured skill.
 
+## It already ships: Prune Radar
+
+The commodity is already in users' hands. Prune Radar in Preflight ([/radar](https://preflight-lemon.vercel.app/radar)) serves per-UID prune risk on the site, the API (`/v1/forecast/prune/{network}/{netuid}`), Telegram (`/risk`), the MCP tool `prune_risk`, Doctor reports and watch alerts at 50%. It was added on 15 December 2026 (Preflight commit `3caa06a`) as the subnet's first consumer. Today a reference model drives it (held out: 7-day Brier skill +0.435 [0.416, 0.454], AUC 0.926; 1-day +0.301 [0.287, 0.314], AUC 0.939; it runs hot at 7 days, 47,270 expected prunes against 40,362 actual). When the subnet is live, the miners' consensus replaces the reference model, so every Radar user becomes a buyer of the subnet's output from day one.
+
+![Prune Radar on SN19](img/prune-radar-sn19.png)
+
 ## How we reach customers
 
-1. **Preflight's existing users.** Preflight ([site](https://preflight-lemon.vercel.app)) already serves a site, a `/v1` API, an MCP server for Claude and a Telegram bot. Forecast fields go into the endpoints people already call. One outside integration has called the "should I mine this subnet?" endpoint about 2,000 times since 9 November 2026.
-2. **Telegram.** "Your UID's 7-day prune risk crossed 40%" is the first paid alert.
+1. **Preflight's existing users.** Preflight ([site](https://preflight-lemon.vercel.app)) already serves a site, a `/v1` API, an MCP server for Claude and a Telegram bot, and Prune Radar already puts prune risk in all of them. One outside integration has called the "should I mine this subnet?" endpoint about 2,000 times since 9 November 2026.
+2. **Telegram.** Radar's watch alert at 50% prune risk is live; it becomes the first paid alert.
 3. **Discord.** The public skill leaderboard and weekly calibration reports in subnet and mining channels.
 4. **Incubators.** A churn and prune-risk feed for Bitstarter's pipeline, as the first fund customer.
 
@@ -62,6 +72,7 @@ Half of revenue buys the subnet's alpha and burns it on chain; half funds operat
 - Prune forecasts cover the UIDs nearest the prune line on the 10 largest full subnets, up to 160 a round, not every UID.
 - Folding Preflight's next-epoch projection into the baseline, and a faster burn-in family, are planned, not built.
 - Testnet emission has no value, so the hackathon proves the mechanism works, not that the incentives hold at scale.
+- On mainnet a forced prune costs 0.0005 TAO on most large subnets, below the gain bound at any real host emission, and fresh coldkeys evade the insider void. The prune families need a fresh-coldkey detection rule before they carry mainnet emission (MECHANISM.md 5.9).
 - About 2,000 API calls from one integration is a signal of use, not of revenue.
 
 ## The ask

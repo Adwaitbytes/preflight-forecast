@@ -137,6 +137,31 @@ class Prune(ProbabilityFamily):
         same = [pruned for _, bucket, pruned in self.history(view, cutoff) if bucket == instance.bucket]
         return climatological_rate(sum(same), len(same))
 
+    @property
+    def repeats(self) -> int:
+        """A UID near the prune line is drawn again every round until it goes, so one
+        forced prune settles an instance in every round whose horizon covers it."""
+        r = self.registry
+        return max(1, min(r.window_rounds, -(-self.horizon_blocks // r.delta_blocks)))
+
+    def void_at_resolve(
+        self,
+        view: SourceView,
+        instance: Instance,
+        cutoff: int,
+        resolve: int,
+        insider_coldkeys: frozenset[str],
+        *,
+        since: int | None = None,
+    ) -> bool:
+        """Also void when the UID itself belongs to an insider: its owner can let it idle
+        and forecast its own prune."""
+        if super().void_at_resolve(view, instance, cutoff, resolve, insider_coldkeys, since=since):
+            return True
+        state = view.neurons(instance.netuid, cutoff)
+        holder = None if state is None or instance.uid is None else state.holder(instance.uid)
+        return holder is not None and holder.hotkey == instance.hotkey and holder.coldkey in insider_coldkeys
+
     def manipulation_cost_tao(self, view: SourceView, instance: Instance, block: int) -> float | None:
         """On a full subnet one registration replaces the weakest non-immune UID."""
         return burn_tao(view, instance.netuid, block)

@@ -111,13 +111,19 @@ class TargetFamily(ABC):
 
     # --- section 5.9 ---------------------------------------------------------------------
 
+    @property
+    def repeats(self) -> int:
+        """How many instances one forced outcome can settle at once: 1 unless the same
+        question is drawn again in later rounds while its horizon is still open."""
+        return 1
+
     def gain_bound_tao(self, instances_in_window: int) -> float:
-        """Gain(k) <= W * E_round * (BETA / 4) * dS_max(k), the most extra emission a miner
-        could earn from perfectly controlling one instance (section 5.9, defence 1)."""
+        """Gain(k) <= repeats * W * E_round * (BETA / 4) * dS_max(k), the most extra
+        emission a miner could earn from forcing one outcome (section 5.9, defence 1)."""
         r = self.registry
         n = max(1, instances_in_window)
         ds_max = r.omega(self.id) * min(2.0, self.spec.max_loss_ratio / n)
-        return r.window_rounds * r.e_round_tao * (r.beta / 4.0) * ds_max
+        return self.repeats * r.window_rounds * r.e_round_tao * (r.beta / 4.0) * ds_max
 
     def admit(self, view: SourceView, instance: Instance, open_block: int, instances_in_window: int) -> bool:
         """A3: C_manip >= KAPPA * Gain. An instance whose cost cannot be read is dropped."""
@@ -134,16 +140,21 @@ class TargetFamily(ABC):
         cutoff: int,
         resolve: int,
         insider_coldkeys: frozenset[str],
+        *,
+        since: int | None = None,
     ) -> bool:
-        """True when a coldkey that also mines on the host subnet registered on the target
-        subnet during (cutoff, T]. A tripwire only: fresh coldkeys evade it."""
+        """True when a coldkey that holds a UID on the host subnet registered on the target
+        subnet during (since, T], where `since` is the round's open (the instance set is
+        public from then) and defaults to the cutoff. A tripwire only: fresh coldkeys
+        evade it, which is why the cost bound (`admit`) has to hold on its own."""
         if not insider_coldkeys:
             return False
         state = view.neurons(instance.netuid, resolve)
         if state is None:
             return False
+        start = cutoff if since is None else min(since, cutoff)
         return any(
-            cutoff < n.block_at_registration <= resolve and n.coldkey in insider_coldkeys
+            start < n.block_at_registration <= resolve and n.coldkey in insider_coldkeys
             for n in state.neurons
         )
 

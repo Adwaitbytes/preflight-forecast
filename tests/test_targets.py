@@ -195,6 +195,35 @@ def test_insider_registration_voids_an_instance() -> None:
     assert not prune.void_at_resolve(view, inst, 2_000, 9_000, frozenset())
 
 
+def test_insider_registration_after_the_open_voids_too() -> None:
+    prune = family(Prune, 2)
+    view = prune_world(1_500)  # registered between the open (1,000) and the cutoff (2,000)
+    inst = prune.instances(prune_world(None), 1_000)[0]
+    assert not prune.void_at_resolve(view, inst, 2_000, 9_000, frozenset({"ck-new"}))
+    assert prune.void_at_resolve(view, inst, 2_000, 9_000, frozenset({"ck-new"}), since=1_000)
+
+
+def test_an_insider_forecasting_its_own_uid_is_voided() -> None:
+    prune = family(Prune, 2)
+    view = prune_world(None)
+    inst = prune.instances(view, 1_000)[0]
+    assert inst.hotkey == "a"
+    assert prune.void_at_resolve(view, inst, 2_000, 9_000, frozenset({"ck-a"}))
+    assert not prune.void_at_resolve(view, inst, 2_000, 9_000, frozenset({"ck-b"}))
+
+
+def test_one_forced_prune_settles_every_round_its_horizon_covers() -> None:
+    weekly = registry(
+        delta_blocks=7_200,
+        e_round_tao=1.0,
+        families=[{"id": "p7", "family": "prune", "weight": 1, "horizon_s": 604_800, "transform": "identity"}],
+    )
+    prune = Prune(weekly.families[0], weekly, frozenset({HOST}))
+    assert prune.repeats == 7
+    assert prune.gain_bound_tao(70) == pytest.approx(7 * 14 * 1.0 * (20.0 / 4) * (10.0 / 70))
+    assert family(Prune, 2).repeats == 4  # 1-day horizon, 1,800-block rounds
+
+
 # --- layout ---------------------------------------------------------------------------------
 
 
