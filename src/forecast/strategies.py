@@ -7,8 +7,8 @@
   r opens one embargo (one round) after C_r, so it cannot copy the round in progress.
 - `trend`: a small statistical model a miner could actually run. For continuous targets it
   fits an AR(1) on the horizon-length changes (does a rise tend to continue or revert?)
-  and puts empirical quantiles of the fitted residuals around that centre. For prune it
-  shrinks each subnet's own prune rate toward the pooled bucket rate. Whether it beats the
+  and puts empirical quantiles of the fitted residuals around that centre. For prune risk
+  it runs a logistic model on chain features after the backtest's best model. Whether it beats the
   baseline is an empirical question the backtest and the simulator answer, not a promise.
 """
 
@@ -20,10 +20,11 @@ from typing import Protocol
 from .admission import timelock_field
 from .codec import Prob, Quantiles, Slot, decode
 from .host import HostChain
+from .prune_model import Logistic, features, fit_logistic
 from .registry import Registry
 from .scoring import empirical_quantile
 from .sealing import Timelock, TimelockFailed, TimelockNotReady
-from .source import SourceView, block_at_or_before
+from .source import BLOCKS_PER_DAY, SourceView, block_at_or_before
 from .targets import ContinuousFamily, Instance, Prune, TargetFamily, round_layout
 from .targets.base import inverse, transform
 
@@ -44,14 +45,27 @@ class Persistence:
 
 
 class Trend:
-    """AR(1) on horizon changes plus residual quantiles; subnet-level prune rates."""
+    """AR(1) on horizon changes plus residual quantiles for quantities; for prune risk, a
+    logistic model on chain features (`forecast.prune_model`) refitted once a day on the
+    trailing history, falling back to a shrunk subnet-level rate until it has data."""
 
     name = "trend"
 
-    def __init__(self, recent_days: float = 14.0, shrink_rounds: float = 8.0, prior_weight: float = 6.0) -> None:
+    def __init__(
+        self,
+        recent_days: float = 14.0,
+        shrink_rounds: float = 8.0,
+        prior_weight: float = 6.0,
+        min_training_rows: int = 200,
+        max_training_rows: int = 6_000,
+    ) -> None:
         self.recent_days = recent_days
         self.shrink_rounds = shrink_rounds  # pseudo-observations pulling the AR slope to 0
         self.prior_weight = prior_weight  # pseudo-observations of the pooled prune rate
+        self.min_training_rows = min_training_rows
+        self.max_training_rows = max_training_rows
+        self._rows: dict[tuple[str, int, str], tuple[list[float], bool] | None] = {}
+        self._models: dict[tuple[str, int], Logistic | None] = {}
 
     def forecast(self, family: TargetFamily, view: SourceView, instance: Instance, now: int) -> Slot:
         if isinstance(family, ContinuousFamily):
@@ -97,7 +111,49 @@ class Trend:
             )
         )
 
+    def _training_row(
+        self, family: Prune, view: SourceView, instance: Instance, origin: int
+    ) -> tuple[list[float], bool] | None:
+        key = (family.id, origin, instance.key)
+        if key not in self._rows:
+            x = features(view, instance, origin, family.horizon_blocks)
+            y = family.outcome(view, instance, origin) if x is not None else None
+            self._rows[key] = None if x is None or y is None else (x, y)
+        return self._rows[key]
+
+    def _model(self, family: Prune, view: SourceView, now: int) -> Logistic | None:
+        """The model for the day `now` falls in, trained only on outcomes known by `now`."""
+        day = now // BLOCKS_PER_DAY
+        key = (family.id, day)
+        if key not in self._models:
+            step = family.registry.delta_blocks
+            samples = max(1, family.registry.history_blocks // step)
+            rows: list[list[float]] = []
+            labels: list[bool] = []
+            for j in range(samples):
+                origin = now - family.horizon_blocks - j * step
+                if origin < 0:
+                    break
+                for drawn in family.instances(view, origin):
+                    row = self._training_row(family, view, drawn, origin)
+                    if row is not None:
+                        rows.append(row[0])
+                        labels.append(row[1])
+            rows, labels = rows[: self.max_training_rows], labels[: self.max_training_rows]
+            model: Logistic | None = None
+            if len(rows) >= self.min_training_rows and 0 < sum(labels) < len(labels):
+                try:
+                    model = fit_logistic(rows, labels)
+                except ArithmeticError:
+                    model = None
+            self._models[key] = model
+        return self._models[key]
+
     def _prune(self, family: Prune, view: SourceView, instance: Instance, now: int) -> Slot:
+        model = self._model(family, view, now)
+        x = features(view, instance, now, family.horizon_blocks) if model is not None else None
+        if model is not None and x is not None:
+            return Prob(p=min(max(model.predict(x), 0.01), 0.99))
         history = family.history(view, now)
         pooled = [p for _, bucket, p in history if bucket == instance.bucket]
         own = [p for netuid, bucket, p in history if netuid == instance.netuid and bucket == instance.bucket]

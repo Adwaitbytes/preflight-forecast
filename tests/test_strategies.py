@@ -106,5 +106,8 @@ def test_lag_copy_can_only_reach_forecasts_two_rounds_old() -> None:
     copied = copier.forecast(family, net.source, instance, now)
     assert copier.source_round == 1
     sent = built[1][instance.key]
-    assert isinstance(copied, Quantiles) and isinstance(sent, Quantiles)
-    assert copied.values == pytest.approx(sent.values, rel=1e-6)
+    if isinstance(sent, Quantiles):
+        assert isinstance(copied, Quantiles) and copied.values == pytest.approx(sent.values, rel=1e-6)
+    else:
+        assert isinstance(sent, Prob) and isinstance(copied, Prob)
+        assert copied.p == pytest.approx(sent.p, abs=1e-4)  # u16 on the wire
