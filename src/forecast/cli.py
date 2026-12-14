@@ -2,6 +2,9 @@
 
 Flags fall back to the environment variables TESTNET.md uses (NETWORK, SOURCE, NETUID,
 WALLET, HOTKEY), so the runbook commands work unchanged.
+
+`--source replay` stands the backtest's cached mainnet panels in for a source chain, for
+a localnet run (docs/LOCALNET_RUN.md); everything else reads a live chain.
 """
 
 from __future__ import annotations
@@ -13,10 +16,14 @@ from pathlib import Path
 from typing import Any
 
 from .chain import resolve_endpoint
+from .host import HostChain
 from .registry import LoadedRegistry, load_registry
+from .source import ChainSource, SourceView
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_REGISTRY = ROOT / "registry" / "testnet.json"
+DEFAULT_PANELS = ROOT / "backtest" / "data"
+REPLAY = "replay"
 
 
 def base_parser(description: str) -> argparse.ArgumentParser:
@@ -30,7 +37,20 @@ def base_parser(description: str) -> argparse.ArgumentParser:
     parser.add_argument(
         "--source",
         default=os.environ.get("SOURCE", "archive"),
-        help="chain the targets live on; needs history, so an archive (env SOURCE)",
+        help="chain the targets live on; needs history, so an archive (env SOURCE);"
+        " 'replay' replays the backtest's mainnet panels onto the host's blocks",
+    )
+    parser.add_argument(
+        "--replay-panels",
+        type=Path,
+        default=DEFAULT_PANELS,
+        help="replay only: directory holding subnet_panel.parquet and uid_panel.parquet",
+    )
+    parser.add_argument(
+        "--replay-origin",
+        type=int,
+        default=_env_int("REPLAY_ORIGIN"),
+        help="replay only: the mainnet block shown at host block 0 (env REPLAY_ORIGIN)",
     )
     parser.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY)
     parser.add_argument(
@@ -77,6 +97,35 @@ def connect(network: str) -> Any:
     import bittensor as bt
 
     return bt.Subtensor(resolve_endpoint(network))
+
+
+def source_view(
+    parser: argparse.ArgumentParser,
+    args: argparse.Namespace,
+    *,
+    host: HostChain,
+    host_client: Any,
+    loaded: LoadedRegistry,
+) -> SourceView:
+    """The source chain the families read: live through the SDK, or the replayed panels."""
+    if args.source != REPLAY:
+        client = host_client if args.source == args.network else connect(args.source)
+        return ChainSource(client, cache_path=args.source_cache)
+    if args.replay_origin is None:
+        parser.error("--source replay needs --replay-origin (or REPLAY_ORIGIN)")
+    from .replay import ReplaySource
+    from .sim.fakes import BlockClock
+    from .sim.worlds import PanelSource
+
+    block_seconds = loaded.registry.block_seconds
+    # The panel's own clock is never read: ReplaySource times every block by the host's.
+    panel = PanelSource(args.replay_panels, clock=BlockClock(0.0, block_seconds))
+    logging.getLogger("forecast").info(
+        "replaying mainnet panels from %s: host block 0 shows mainnet block %d",
+        args.replay_panels,
+        args.replay_origin,
+    )
+    return ReplaySource(panel, host, origin=args.replay_origin, block_seconds=block_seconds)
 
 
 def load_wallet(name: str | None, hotkey: str, path: str | None) -> Any | None:

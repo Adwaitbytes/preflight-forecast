@@ -16,7 +16,6 @@ from pathlib import Path
 from forecast import cli
 from forecast.drand import DrandTimelock
 from forecast.host import BittensorHost
-from forecast.source import ChainSource
 from forecast.store import Store
 from forecast.validator import Validator, ValidatorConfig, format_table
 
@@ -38,7 +37,6 @@ def main() -> int:
         parser.error("setting weights needs a wallet; add --dry-run to only print them")
 
     host_client = cli.connect(args.network)
-    source_client = host_client if args.source == args.network else cli.connect(args.source)
     host = BittensorHost(host_client)
     validator = Validator(
         ValidatorConfig(
@@ -49,7 +47,7 @@ def main() -> int:
             backfill_rounds=args.backfill_rounds,
         ),
         host=host,
-        source=ChainSource(source_client, cache_path=args.source_cache),
+        source=cli.source_view(parser, args, host=host, host_client=host_client, loaded=loaded),
         timelock=DrandTimelock(),
         store=Store(args.store),
         wallet=wallet,

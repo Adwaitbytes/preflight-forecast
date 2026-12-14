@@ -3,6 +3,11 @@
     uv run python neurons/miner.py --netuid 123 --wallet pf-miner --hotkey gbm --strategy trend
     uv run python neurons/miner.py --netuid 123 --hotkey-ss58 5F... --dry-run
     uv run python neurons/miner.py --netuid 123 --wallet pf-copier --strategy lag-copy --copy-hotkey 5F...
+    uv run python neurons/miner.py --netuid 123 --wallet pf-lazy --strategy lazy
+
+`lag-copy` and `lazy` are deliberate bad miners for demos and the localnet run: the first
+copies another miner's opened forecasts, the second sends today's value as every
+quantile and abstains on prune risk.
 
 A dry run builds and seals the current round's payload, prints it, and exits without
 submitting anything. It needs no wallet, only the hotkey address the payload binds to.
@@ -17,7 +22,7 @@ from forecast import cli
 from forecast.drand import DrandTimelock
 from forecast.host import BittensorHost
 from forecast.miner import Miner, MinerConfig
-from forecast.source import ChainSource
+from forecast.sim.actors import PointGuess
 from forecast.strategies import STRATEGIES, LagCopy, Strategy, build_strategy
 from forecast.targets import build_families
 
@@ -26,7 +31,7 @@ log = logging.getLogger("forecast.miner")
 
 def main() -> int:
     parser = cli.base_parser(__doc__ or "")
-    parser.add_argument("--strategy", choices=[*sorted(STRATEGIES), "lag-copy"], default="trend")
+    parser.add_argument("--strategy", choices=[*sorted(STRATEGIES), "lag-copy", "lazy"], default="trend")
     parser.add_argument(
         "--copy-hotkey",
         default=None,
@@ -50,7 +55,6 @@ def main() -> int:
         parser.error("--strategy lag-copy needs --copy-hotkey")
 
     host_client = cli.connect(args.network)
-    source_client = host_client if args.source == args.network else cli.connect(args.source)
     host = BittensorHost(host_client)
     timelock = DrandTimelock()
     strategy: Strategy
@@ -63,12 +67,14 @@ def main() -> int:
             netuid=netuid,
             timelock=timelock,
         )
+    elif args.strategy == "lazy":
+        strategy = PointGuess()
     else:
         strategy = build_strategy(args.strategy)
     miner = Miner(
         MinerConfig(netuid=netuid, hotkey=hotkey, loaded=loaded, dry_run=args.dry_run, lead_blocks=args.lead_blocks),
         host=host,
-        source=ChainSource(source_client, cache_path=args.source_cache),
+        source=cli.source_view(parser, args, host=host, host_client=host_client, loaded=loaded),
         timelock=timelock,
         strategy=strategy,
         wallet=wallet,

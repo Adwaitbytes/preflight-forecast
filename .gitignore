@@ -11,14 +11,15 @@ dist/
 wallets/
 *.sqlite
 backtest/data/
+.localnet/
 
 # demo film
 video/node_modules/
 video/renders/
 video/.hyperframes/
-video/.waveform-cache/
-video/.thumbnails/
 video/assets/bgm/
 video/assets/voice/*.wav
 video/voice/meta-*.json
 video/voice/log-*.txt
+video/.waveform-cache/
+video/.thumbnails/

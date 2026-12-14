@@ -167,7 +167,7 @@ cd preflight-forecast
 uv sync
 ```
 
-**Checks.** 354 tests pass, and ruff and strict pyright are clean (15 December 2026).
+**Checks.** 361 tests pass, and ruff and strict pyright are clean (15 December 2026).
 
 ```sh
 uv run ruff check
@@ -194,6 +194,8 @@ uv run python neurons/validator.py --netuid <NETUID> --dry-run --once
 ```
 
 Flags fall back to the environment variables `NETWORK` (host chain, default `test`), `SOURCE` (the chain being forecast, default `archive`), `NETUID`, `WALLET` and `HOTKEY`. Miner strategies: `persistence` (submits the baseline; expected weight 0), `trend` (the reference model: logistic prune risk on chain features, persistence quantiles for burn unless a trend is significant) and `lag-copy --copy-hotkey <SS58>` (a deliberate copier for the demo).
+
+**Localnet.** `uv run python scripts/localnet_e2e.py` runs the whole subnet on a real local subtensor chain, from a fresh container to on-chain weights, in about 31 minutes. It uses drand-sealed commitments, the real neuron processes, commit-reveal weights, and the backtest's mainnet panels replayed as the source. The honest model ends with incentive 1.0; persistence, the copier, the lazy miner and the replayer end with 0. The output and every difference from testnet are in [docs/LOCALNET_RUN.md](docs/LOCALNET_RUN.md).
 
 **Testnet.** Wallets, funding, subnet creation, hyperparameters, registration, the registry-hash commitment and running miners and validators are in [docs/TESTNET.md](docs/TESTNET.md), with every `btcli` flag checked against bittensor 11.3.
 
@@ -224,22 +226,23 @@ src/forecast/
   miner.py        per-round forecast, seal, commit
   validator.py    snapshot, open, resolve, score, set weights
   strategies.py   persistence, trend and lag-copy miners
+  replay.py       mainnet panels replayed onto a host chain's blocks (localnet source)
   prune_model.py  prune-risk features and a pure-Python logistic regression
   host.py         Commitments, Uids and Owner reads; set_commitment; SetWeights
   source.py       mainnet reads with an SQLite cache and archive backoff
   store.py        validator SQLite cache, pinned to one registry hash
   sim/            fake chain, fake drand, worlds and attacker actors
 neurons/          miner.py and validator.py entry points
-scripts/          simulate.py
-registry/         v1.json (production) and testnet.json
-tests/            354 unit, property and simulation tests, plus 4 live chain tests
+scripts/          simulate.py, localnet_e2e.py
+registry/         v1.json (production), testnet.json and localnet.json
+tests/            361 unit, property and simulation tests, plus 4 live chain tests
 backtest/         data fetch, panels, models, REPORT.md and results/
 docs/             MECHANISM.md, TESTNET.md, PITCH.md, SUBMISSION.md, JUDGING.md
 ```
 
 ## Status and what is next
 
-Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 354 tests pass, and ruff and strict pyright are clean.
+Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 361 tests pass, and ruff and strict pyright are clean.
 
 Not done yet, stated plainly:
 
