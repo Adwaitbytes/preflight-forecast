@@ -1,0 +1,203 @@
+# Preflight Forecast: testnet runbook
+
+Author: Adwait Keshari. Companion to [MECHANISM.md](MECHANISM.md).
+
+**Tool.** Every command uses the `btcli` that ships with bittensor 11.3 (the SDK CLI, not the old `bittensor-cli` package). The flags below were checked against its `-h` output on 15 December 2026. Run them from a project with the SDK installed, for example `uv run btcli ...` inside `preflight/`, or install `bittensor>=11.3,<12`.
+
+**Network.** `-n test` is `wss://test.finney.opentensor.ai:443`.
+
+**Placeholders.** `<NETUID>`, `<VAL_HOTKEY_SS58>` and similar must be filled in from earlier outputs.
+
+**Code.** Steps 8 and 9 run `neurons/miner.py` and `neurons/validator.py` from `preflight-forecast/`. Both take `--dry-run`, which reads the chain, prints what it would send and submits nothing, so each can be rehearsed before any wallet is funded.
+
+## 0. What needs a human
+
+| Step | Why only a human can do it |
+|---|---|
+| Wallet creation (step 1) | Mnemonics must be written down and kept offline by Adwait Keshari, never pasted into chat or committed |
+| Testnet TAO (step 2) | There is no self-serve faucet that I could verify. Ask for testnet TAO in the Bittensor Discord testnet channel, or ask the hackathon organisers |
+| Coldkey password prompts | `btcli` prompts interactively. Do not use `--no-password` for anything that will ever touch mainnet |
+
+**Budget.** Ask for about **10 test TAO**:
+
+- **Subnet creation: τ1.000 right now** (`btcli -n test subnets create-cost`, read 15 December 2026). The lock cost doubles after each subnet registration on the network and then decays, so re-check it just before creating.
+- **Hotkey registrations: well under τ1 each.** A comparable fresh testnet subnet (SN721) showed a burn of τ0.2588 on 15 December 2026. A brand-new subnet starts lower, and the testnet `min_burn` is 0.0005 TAO.
+- **Validator stake:** whatever you choose. Testnet `StakeThreshold` is 0.
+- **Fees:** small.
+
+## 1. Wallets
+
+```bash
+btcli wallet create -w pf-owner -H default        # subnet owner (coldkey) and owner hotkey
+btcli wallet create -w pf-val   -H default        # validator 1
+btcli wallet create -w pf-val2  -H default        # validator 2 (shows validators agree)
+btcli wallet create -w pf-miner -H baseline       # reference baseline miner
+btcli wallet new-hotkey -w pf-miner -H gbm        # better model, same coldkey
+btcli wallet create -w pf-copier -H default       # deliberate copier, for the demo
+btcli wallet list
+```
+
+**Notes.**
+
+- The two `pf-miner` hotkeys share a coldkey, so section 4.7 pools them. In the demo, that is the point. For a fair competition, give the GBM miner its own coldkey.
+- Send the owner coldkey's ss58 address (from `btcli wallet show -w pf-owner`) when you ask for test TAO.
+
+## 2. Fund
+
+After test TAO arrives on `pf-owner`, spread it out:
+
+```bash
+btcli -n test wallet balance -w pf-owner
+btcli -n test wallet transfer -w pf-owner --dest <PF_VAL_COLDKEY_SS58>    --amount-tao 1.5
+btcli -n test wallet transfer -w pf-owner --dest <PF_VAL2_COLDKEY_SS58>   --amount-tao 1.5
+btcli -n test wallet transfer -w pf-owner --dest <PF_MINER_COLDKEY_SS58>  --amount-tao 1.5
+btcli -n test wallet transfer -w pf-owner --dest <PF_COPIER_COLDKEY_SS58> --amount-tao 1.5
+```
+
+## 3. Create and start the subnet
+
+```bash
+btcli -n test subnets create-cost                                  # expect about τ1
+btcli -n test subnets create -w pf-owner -H default --dry-run      # preview fee and effects
+btcli -n test subnets create -w pf-owner -H default                # prints the assigned netuid -> <NETUID>
+btcli -n test sudo check-start --netuid <NETUID>                   # testnet StartCallDelay is 0
+btcli -n test sudo start --netuid <NETUID> -w pf-owner
+btcli -n test subnets show <NETUID>
+```
+
+## 4. Hyperparameters
+
+Read the current values first, then set only what differs (MECHANISM.md section 7.1). The chain rate-limits owner hyperparameter changes (testnet `OwnerHyperparamRateLimit` = 2) and blocks them in a freeze window just before each epoch (testnet `AdminFreezeWindow` = 10). If a set fails with a rate-limit error, wait one tempo and retry. Explain any failure with `preflight tx "<message>" --network test`.
+
+```bash
+btcli -n test sudo get --netuid <NETUID>
+
+# Defaults already match the spec on a fresh testnet subnet: tempo 360,
+# commit_reveal_weights_enabled true, commit_reveal_period 1. Confirm them in the output above.
+
+btcli -n test sudo set --netuid <NETUID> --name weights_version --value 1 -w pf-owner
+
+# The immunity_period maximum is UNVERIFIED: dry-run first; if it is refused, use the largest accepted value
+btcli -n test sudo set --netuid <NETUID> --name immunity_period --value 36000 -w pf-owner --dry-run
+btcli -n test sudo set --netuid <NETUID> --name immunity_period --value 36000 -w pf-owner
+
+# Only if the defaults were not as expected:
+btcli -n test sudo set --netuid <NETUID> --name commit_reveal_weights_enabled --value true -w pf-owner
+btcli -n test sudo set --netuid <NETUID> --name commit_reveal_period --value 1 -w pf-owner
+
+btcli -n test sudo get --netuid <NETUID>                           # verify
+```
+
+## 5. Register hotkeys
+
+```bash
+btcli -n test subnets burn-cost <NETUID>
+btcli -n test subnets register --netuid <NETUID> -w pf-val    -H default
+btcli -n test subnets register --netuid <NETUID> -w pf-val2   -H default
+btcli -n test subnets register --netuid <NETUID> -w pf-miner  -H baseline
+btcli -n test subnets register --netuid <NETUID> -w pf-miner  -H gbm
+btcli -n test subnets register --netuid <NETUID> -w pf-copier -H default
+btcli -n test subnets metagraph <NETUID>                           # note each UID
+```
+
+**Note on burns.** Each burn registration multiplies the subnet's burn by `burn_increase_mult` (1.26 on comparable subnets), and the burn decays back with a 360-block half-life. Spacing the registrations a few minutes apart keeps them cheap.
+
+## 6. Stake the validators
+
+```bash
+btcli -n test stake add -w pf-val  --hotkey <VAL_HOTKEY_SS58>  --netuid <NETUID> --amount-tao 1
+btcli -n test stake add -w pf-val2 --hotkey <VAL2_HOTKEY_SS58> --netuid <NETUID> --amount-tao 1
+btcli -n test subnets metagraph <NETUID>                           # both validators hold stake
+```
+
+## 7. Publish the target registry hash (owner)
+
+The owner hotkey commits the SHA-256 of `registry/testnet.json` (the testnet registry; `registry/v1.json` is the production one) as a plaintext field (MECHANISM.md section 2.2). `btcli call` reaches any pallet call, and `--signer hotkey` makes the hotkey sign it.
+
+**Precondition.** The owner hotkey must hold a UID on the subnet (`AccountNotAllowedCommit` otherwise). Subnet creation registers it. Confirm in the metagraph.
+
+```bash
+HASH=$(shasum -a 256 registry/testnet.json | cut -d' ' -f1)
+btcli -n test call Commitments.set_commitment \
+  --args "{\"netuid\": <NETUID>, \"info\": {\"fields\": [{\"Sha256\": \"0x$HASH\"}]}}" \
+  -w pf-owner -H default --signer hotkey --dry-run
+# then again without --dry-run
+btcli -n test query commitments --netuid <NETUID>                  # the owner row shows sha256:0x...
+```
+
+## 8. Run the miners
+
+Miners only commit, so there is no port, axon or public IP.
+
+```bash
+cd preflight-forecast
+uv sync
+NETWORK=test NETUID=<NETUID> WALLET=pf-miner  HOTKEY=baseline uv run python neurons/miner.py --strategy persistence
+NETWORK=test NETUID=<NETUID> WALLET=pf-miner  HOTKEY=gbm      uv run python neurons/miner.py --strategy trend
+NETWORK=test NETUID=<NETUID> WALLET=pf-copier HOTKEY=default  uv run python neurons/miner.py --strategy lag-copy --copy-hotkey <GBM_HOTKEY_SS58>
+```
+
+**What a miner does each round** (MECHANISM.md section 3.1):
+
+1. Read the instance set at `O_r`.
+2. Forecast.
+3. Seal with `bt.timelock.encrypt(P, reveal_round=round_at(t_C_est + E))`.
+4. Submit `bt.calls.Commitments.set_commitment` through `submit_call(..., signer="hotkey")`.
+5. Never commit round `r + 1` before `C_r`.
+
+**Check it worked:**
+
+```bash
+btcli -n test query commitments --netuid <NETUID>
+```
+
+Miner rows show `status: sealed` with a `reveals_at` time about one round after the cutoff.
+
+## 9. Run the validators
+
+```bash
+NETWORK=test SOURCE=finney NETUID=<NETUID> WALLET=pf-val  HOTKEY=default uv run python neurons/validator.py
+NETWORK=test SOURCE=finney NETUID=<NETUID> WALLET=pf-val2 HOTKEY=default uv run python neurons/validator.py --store validator2.sqlite
+```
+
+**Networks.** `NETWORK` is the host chain, where commitments and weights live. `SOURCE` is the chain being forecast. It is mainnet even during the hackathon, because that is where the real economics happen. Both reads go through `bt.Subtensor(...)`, and historical reads use the SDK's archive fallback.
+
+**What a validator does:**
+
+1. Snapshot `CommitmentOf` at every `C_r`.
+2. Decrypt locally after the reveal round.
+3. Resolve truth on the source chain.
+4. Score.
+5. Commit a `Sha256` of its score table.
+6. Call `bt.SetWeights(..., version_key=1)` once per tempo. Commit-reveal is on, so the SDK sends a timelocked commit, and the chain reveals it one tempo later.
+
+**Check it worked:**
+
+```bash
+btcli -n test query commitments --netuid <NETUID>      # both validators show the SAME sha256 per round
+btcli -n test subnets metagraph <NETUID>               # after a tempo: incentive on the eligible miner(s)
+preflight doctor <MINER_HOTKEY_SS58> --netuid <NETUID> --network test
+```
+
+## 10. Expected demo timeline (testnet schedule: DELTA = 1,800 blocks, about 6 h)
+
+| Time after the first cutoff | What you should see |
+|---|---|
+| 0 | Sealed commitments from 3 miners |
+| about 6 h | The first round is revealed; validators log the decrypted payloads; the copier's lag-copy appears from round 2 onward |
+| about 1 day | 1-day families resolve; first skill numbers |
+| about 3 to 4 days | Burn-in complete (`N_MIN` = 3 on testnet); the GBM miner becomes eligible if it beats the baseline; the baseline and copier miners sit at weight 0 |
+| until 12 Jan | The leaderboard and the identical validator score hashes are the demo evidence |
+
+**Expected weights while no miner is eligible.** All weight goes to the owner UID (MECHANISM.md section 4.8). That is correct behaviour, not a bug.
+
+## 11. Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `AccountNotAllowedCommit` | the hotkey is not registered on `<NETUID>` | step 5 |
+| `SpaceLimitExceeded` | more than 3,100 bytes committed this epoch window | commit less often; one commit per round is enough |
+| A miner row shows `status: failed` | malformed timelock field (`TimelockRevealFailed`) | rebuild with `sealed.encrypted` and `sealed.reveal_round`, not `sealed.hex()` |
+| Weights rejected for their version | the validator's `version_key` is older than `weights_version` | update the validator |
+| `sudo set` rejected | rate limit, freeze window or out-of-range value | wait one tempo; dry-run; `btcli explain <code>` |
+| Any failed transaction | | `preflight tx "<error text>" --network test` |
