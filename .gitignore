@@ -24,3 +24,6 @@ video/voice/log-*.txt
 video/.waveform-cache/
 video/.thumbnails/
 run/
+video/.media/
+docs/COMPETITION.md
+video/voice/request.json
