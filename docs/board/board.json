@@ -1,0 +1,1240 @@
+{
+ "generated_at": "2026-12-14 23:58 UTC",
+ "source": "localnet, 15 Dec 2026 (mainnet panels replayed, two lite validators)",
+ "registry_sha256": "017283afff7f1957e9f0e6a1b930e1611624f627081676c40723ecfd1f614d6f",
+ "netuid": "2",
+ "consensus": {
+  "round": 5,
+  "rows": [
+   {
+    "family": "prune_12h",
+    "netuid": 68,
+    "uid": 9,
+    "hotkey": "hk6173",
+    "bucket": 3,
+    "median": 0.7944273201696829,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": true,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 68,
+    "uid": 1,
+    "hotkey": "hk36398",
+    "bucket": 0,
+    "median": 0.7869808038575395,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": true,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 68,
+    "uid": 4,
+    "hotkey": "hk31592",
+    "bucket": 1,
+    "median": 0.7803582873012482,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": true,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 68,
+    "uid": 19,
+    "hotkey": "hk38556",
+    "bucket": 6,
+    "median": 0.771691030610065,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": true,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 68,
+    "uid": 6,
+    "hotkey": "hk8234",
+    "bucket": 2,
+    "median": 0.5285576952421643,
+    "forecasts": 2,
+    "baseline": 0.5,
+    "outcome": true,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 68,
+    "uid": 18,
+    "hotkey": "hk11335",
+    "bucket": 5,
+    "median": 0.5284508804589984,
+    "forecasts": 2,
+    "baseline": 0.5,
+    "outcome": true,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 68,
+    "uid": 13,
+    "hotkey": "hk28349",
+    "bucket": 4,
+    "median": 0.5270470290231025,
+    "forecasts": 2,
+    "baseline": 0.5,
+    "outcome": true,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 68,
+    "uid": 23,
+    "hotkey": "hk39919",
+    "bucket": 7,
+    "median": 0.5255211035493027,
+    "forecasts": 2,
+    "baseline": 0.5,
+    "outcome": true,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 9,
+    "uid": 6,
+    "hotkey": "hk42701",
+    "bucket": 6,
+    "median": 0.1284371471297342,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 9,
+    "uid": 5,
+    "hotkey": "hk21936",
+    "bucket": 5,
+    "median": 0.12456129642628254,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 9,
+    "uid": 4,
+    "hotkey": "hk35054",
+    "bucket": 4,
+    "median": 0.12280648213141271,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 9,
+    "uid": 1,
+    "hotkey": "hk33707",
+    "bucket": 1,
+    "median": 0.1206854457228309,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 9,
+    "uid": 3,
+    "hotkey": "hk21436",
+    "bucket": 3,
+    "median": 0.1140018921475875,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 9,
+    "uid": 0,
+    "hotkey": "hk33197",
+    "bucket": 0,
+    "median": 0.1031830805383465,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 120,
+    "uid": 1,
+    "hotkey": "hk20403",
+    "bucket": 0,
+    "median": 0.08755760368663594,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 44,
+    "uid": 5,
+    "hotkey": "hk20998",
+    "bucket": 5,
+    "median": 0.07979064302499465,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": true,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 51,
+    "uid": 1,
+    "hotkey": "hk21361",
+    "bucket": 1,
+    "median": 0.07722708822901089,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 44,
+    "uid": 3,
+    "hotkey": "hk38002",
+    "bucket": 3,
+    "median": 0.07704397717215491,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": true,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 51,
+    "uid": 2,
+    "hotkey": "hk2356",
+    "bucket": 2,
+    "median": 0.076143681142613,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 51,
+    "uid": 5,
+    "hotkey": "hk25534",
+    "bucket": 4,
+    "median": 0.07405316324350719,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 51,
+    "uid": 8,
+    "hotkey": "hk15481",
+    "bucket": 6,
+    "median": 0.07194738608966338,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 120,
+    "uid": 11,
+    "hotkey": "hk11748",
+    "bucket": 6,
+    "median": 0.07191686758018738,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 51,
+    "uid": 6,
+    "hotkey": "hk41642",
+    "bucket": 5,
+    "median": 0.06857509079256568,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 120,
+    "uid": 12,
+    "hotkey": "hk39965",
+    "bucket": 7,
+    "median": 0.06622516556291391,
+    "forecasts": 2,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 51,
+    "uid": 0,
+    "hotkey": "hk10532",
+    "bucket": 0,
+    "median": 0.056230353709524825,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 9,
+    "uid": 7,
+    "hotkey": "hk28420",
+    "bucket": 7,
+    "median": 0.05212561418500321,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 44,
+    "uid": 2,
+    "hotkey": "hk39534",
+    "bucket": 2,
+    "median": 0.050950651570177315,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 44,
+    "uid": 4,
+    "hotkey": "hk5974",
+    "bucket": 4,
+    "median": 0.05087435529648732,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 44,
+    "uid": 1,
+    "hotkey": "hk9574",
+    "bucket": 1,
+    "median": 0.03971984008301035,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 44,
+    "uid": 0,
+    "hotkey": "hk35103",
+    "bucket": 0,
+    "median": 0.03941465498825037,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 51,
+    "uid": 9,
+    "hotkey": "hk38836",
+    "bucket": 7,
+    "median": 0.023407696768089847,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 44,
+    "uid": 8,
+    "hotkey": "hk21625",
+    "bucket": 6,
+    "median": 0.022034363841669975,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 3,
+    "uid": 1,
+    "hotkey": "hk26166",
+    "bucket": 1,
+    "median": 0.021301919614246042,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 3,
+    "uid": 3,
+    "hotkey": "hk13534",
+    "bucket": 3,
+    "median": 0.02121036408581805,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 44,
+    "uid": 9,
+    "hotkey": "hk40699",
+    "bucket": 7,
+    "median": 0.020157475508896145,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 3,
+    "uid": 4,
+    "hotkey": "hk28256",
+    "bucket": 4,
+    "median": 0.013779107028412733,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 3,
+    "uid": 2,
+    "hotkey": "hk28379",
+    "bucket": 2,
+    "median": 0.010299996948149053,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 3,
+    "uid": 0,
+    "hotkey": "hk29633",
+    "bucket": 0,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 3,
+    "uid": 5,
+    "hotkey": "hk21819",
+    "bucket": 5,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 3,
+    "uid": 6,
+    "hotkey": "hk32328",
+    "bucket": 6,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 3,
+    "uid": 7,
+    "hotkey": "hk13887",
+    "bucket": 7,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 4,
+    "uid": 0,
+    "hotkey": "hk32777",
+    "bucket": 0,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 4,
+    "uid": 1,
+    "hotkey": "hk10432",
+    "bucket": 1,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 4,
+    "uid": 2,
+    "hotkey": "hk21529",
+    "bucket": 2,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 4,
+    "uid": 3,
+    "hotkey": "hk25803",
+    "bucket": 3,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 4,
+    "uid": 4,
+    "hotkey": "hk36839",
+    "bucket": 4,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 4,
+    "uid": 5,
+    "hotkey": "hk21660",
+    "bucket": 5,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 4,
+    "uid": 8,
+    "hotkey": "hk12053",
+    "bucket": 6,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 4,
+    "uid": 9,
+    "hotkey": "hk34465",
+    "bucket": 7,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 8,
+    "uid": 0,
+    "hotkey": "hk7534",
+    "bucket": 0,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 8,
+    "uid": 7,
+    "hotkey": "hk3113",
+    "bucket": 1,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 8,
+    "uid": 8,
+    "hotkey": "hk1059",
+    "bucket": 2,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 8,
+    "uid": 15,
+    "hotkey": "hk43118",
+    "bucket": 3,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 8,
+    "uid": 16,
+    "hotkey": "hk35425",
+    "bucket": 4,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 8,
+    "uid": 20,
+    "hotkey": "hk37367",
+    "bucket": 5,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 8,
+    "uid": 24,
+    "hotkey": "hk22007",
+    "bucket": 6,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 8,
+    "uid": 26,
+    "hotkey": "hk38692",
+    "bucket": 7,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 9,
+    "uid": 2,
+    "hotkey": "hk40590",
+    "bucket": 2,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 51,
+    "uid": 4,
+    "hotkey": "hk32111",
+    "bucket": 3,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 56,
+    "uid": 0,
+    "hotkey": "hk5478",
+    "bucket": 0,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 56,
+    "uid": 1,
+    "hotkey": "hk31335",
+    "bucket": 1,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 56,
+    "uid": 2,
+    "hotkey": "hk26550",
+    "bucket": 2,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 56,
+    "uid": 3,
+    "hotkey": "hk25529",
+    "bucket": 3,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 56,
+    "uid": 4,
+    "hotkey": "hk9384",
+    "bucket": 4,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 56,
+    "uid": 5,
+    "hotkey": "hk24646",
+    "bucket": 5,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 56,
+    "uid": 6,
+    "hotkey": "hk17810",
+    "bucket": 6,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 56,
+    "uid": 8,
+    "hotkey": "hk8588",
+    "bucket": 7,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 64,
+    "uid": 0,
+    "hotkey": "hk39366",
+    "bucket": 0,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 64,
+    "uid": 2,
+    "hotkey": "hk26140",
+    "bucket": 1,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 64,
+    "uid": 3,
+    "hotkey": "hk3961",
+    "bucket": 2,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 64,
+    "uid": 4,
+    "hotkey": "hk24455",
+    "bucket": 3,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 64,
+    "uid": 5,
+    "hotkey": "hk20281",
+    "bucket": 4,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 64,
+    "uid": 7,
+    "hotkey": "hk27837",
+    "bucket": 5,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 64,
+    "uid": 9,
+    "hotkey": "hk27952",
+    "bucket": 6,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 64,
+    "uid": 10,
+    "hotkey": "hk3137",
+    "bucket": 7,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 120,
+    "uid": 2,
+    "hotkey": "hk4988",
+    "bucket": 1,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 120,
+    "uid": 6,
+    "hotkey": "hk38527",
+    "bucket": 2,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 120,
+    "uid": 7,
+    "hotkey": "hk39282",
+    "bucket": 3,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 120,
+    "uid": 8,
+    "hotkey": "hk13564",
+    "bucket": 4,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   },
+   {
+    "family": "prune_12h",
+    "netuid": 120,
+    "uid": 9,
+    "hotkey": "hk1495",
+    "bucket": 5,
+    "median": 0.009994811853389081,
+    "forecasts": 3,
+    "baseline": 0.5,
+    "outcome": false,
+    "void": false
+   }
+  ]
+ },
+ "leaderboard": {
+  "round": 17,
+  "sha256": "baaf3cd498f5a637f9b816c089c90d6122c962876a338590fbd2fb8c4e8a3fea",
+  "baselines": {
+   "burn_avg_12h": "B1",
+   "prune_12h": "B2"
+  },
+  "burned": false,
+  "rows": [
+   {
+    "uid": 3,
+    "hotkey": "5FjvFKVeZQdF3Am1Czqzn6WAj67awi8L5sfw2v8F47LpGro2",
+    "name": "model",
+    "skill": 0.8793107402154571,
+    "se": 0.11898298421040385,
+    "coverage": 1.0,
+    "rounds": 5,
+    "family_skill": {
+     "prune_12h": 0.8793107402154571
+    },
+    "eligible": true,
+    "weight": 0.9991457510169812,
+    "status": "eligible"
+   },
+   {
+    "uid": 4,
+    "hotkey": "5Gp3veGWQLRcRRJGUSxwaTqntHuzbLLTWuEavH5XWM49reF6",
+    "name": "persistence",
+    "skill": 0.4083485239885295,
+    "se": 0.40070454826448765,
+    "coverage": 1.0,
+    "rounds": 5,
+    "family_skill": {
+     "prune_12h": 0.4083485239885295
+    },
+    "eligible": true,
+    "weight": 0.0008542489830188435,
+    "status": "eligible"
+   },
+   {
+    "uid": 5,
+    "hotkey": "5DfZpd87kB7ujg7yU3RXE48QtC4cRXKaD71V56D89piiteEy",
+    "name": "copier",
+    "skill": -0.3974544678999936,
+    "se": 0.3348108512674152,
+    "coverage": 0.5606060606060606,
+    "rounds": 5,
+    "family_skill": {
+     "prune_12h": -0.3974544678999936
+    },
+    "eligible": false,
+    "weight": 0.0,
+    "status": "coverage 0.56; S -0.3975 <= 0.3348"
+   },
+   {
+    "uid": 6,
+    "hotkey": "5F6X6ydV6raT7x3MpMxxTm7h7BePkip8qT26tkvVP57MDZcP",
+    "name": "lazy",
+    "skill": -1.0,
+    "se": 0.0,
+    "coverage": 0.0,
+    "rounds": 5,
+    "family_skill": {
+     "prune_12h": -1.0
+    },
+    "eligible": false,
+    "weight": 0.0,
+    "status": "coverage 0.00; S -1.0000 <= 0.0050"
+   }
+  ]
+ },
+ "rounds": [
+  {
+   "round": 1,
+   "sha256": "32b1becdf6de4f87eee89b5618f6f72bc26ab5f8c71557c38a1bcf00c133bd77",
+   "published": true
+  },
+  {
+   "round": 2,
+   "sha256": "3230fca6c1da849bd53de48e5fa99ef8ab58d9ad12af21bea6e80e908290f4e2",
+   "published": true
+  },
+  {
+   "round": 3,
+   "sha256": "005f6ba2df6b2deca2434e276b1a29f759e09a35be1f52a23872f1399451e1b5",
+   "published": true
+  },
+  {
+   "round": 4,
+   "sha256": "fb8eb0d302cf2fb784c1d5142b844716c845e0eb9a31959e5bc9727967b801d5",
+   "published": true
+  },
+  {
+   "round": 5,
+   "sha256": "dc7fb148326e7833c153085f7c019424e026b8740201bd50a24e815e7d3f86c0",
+   "published": true
+  },
+  {
+   "round": 6,
+   "sha256": "5c2b866ab6863e2e9fa430fe7160a4b8a76c5092d89c52d96b2e83a44965d072",
+   "published": true
+  },
+  {
+   "round": 7,
+   "sha256": "97e041a5a265ac308ee0bfbab27941229f9f339de29f4150e3e856f2375cefe6",
+   "published": true
+  },
+  {
+   "round": 8,
+   "sha256": "2e63f72dddcce8d109ebe00cca114139217bb2866f5396dc0d3f2dfa91fcc601",
+   "published": true
+  },
+  {
+   "round": 9,
+   "sha256": "b94174f8ab6bf6644ab94f83a000d54259b0e19dc36686f44cb8af636b907fb0",
+   "published": true
+  },
+  {
+   "round": 10,
+   "sha256": "2a3fd1c0a3f30d8c2d2b1ce772a6c947d1e5977cbaad5a5a4d713ee0ab6e79ac",
+   "published": true
+  },
+  {
+   "round": 11,
+   "sha256": "a083a0d33a6d7e77133a90c4e5489b6abb8241e6ae42454c56fdbb70658b42ed",
+   "published": true
+  },
+  {
+   "round": 12,
+   "sha256": "1146bae499d78790b19746877215f0eacbee447f1dc89dc4590c726fe1e8b027",
+   "published": true
+  },
+  {
+   "round": 13,
+   "sha256": "e986d5edd62640f2ff1e13804b5f1a8840753f31532300d0a86639f6852fd066",
+   "published": true
+  },
+  {
+   "round": 14,
+   "sha256": "3b3d7812193c8da9a5097afe5c803ceb33a03cd8cb63bebe82b567e75303d545",
+   "published": true
+  },
+  {
+   "round": 15,
+   "sha256": "4fa2af8520b1ef1f63978a14049b6aff6ac9b94634198ff5d5598fdde3c1b4d8",
+   "published": true
+  },
+  {
+   "round": 16,
+   "sha256": "0ce27e1edc955aeed4f50beaf2da11989a5eed3026ef2a26ec0655f5bae005e7",
+   "published": true
+  },
+  {
+   "round": 17,
+   "sha256": "baaf3cd498f5a637f9b816c089c90d6122c962876a338590fbd2fb8c4e8a3fea",
+   "published": false
+  }
+ ],
+ "reliability": {
+  "miners": {
+   "bins": [
+    {
+     "lo": 0.0,
+     "hi": 0.1,
+     "mean_forecast": 0.022140771349353633,
+     "observed": 0.02491103202846975,
+     "count": 562
+    },
+    {
+     "lo": 0.1,
+     "hi": 0.2,
+     "mean_forecast": 0.12260728087030329,
+     "observed": 0.10891089108910891,
+     "count": 404
+    },
+    {
+     "lo": 0.2,
+     "hi": 0.3,
+     "mean_forecast": 0.21534623249000517,
+     "observed": 0.0,
+     "count": 4
+    },
+    {
+     "lo": 0.7,
+     "hi": 0.8,
+     "mean_forecast": 0.7833643604846339,
+     "observed": 1.0,
+     "count": 8
+    },
+    {
+     "lo": 0.8,
+     "hi": 0.9,
+     "mean_forecast": 0.8394393472368264,
+     "observed": 1.0,
+     "count": 11
+    },
+    {
+     "lo": 0.9,
+     "hi": 1.0,
+     "mean_forecast": 0.933313394573809,
+     "observed": 1.0,
+     "count": 25
+    }
+   ],
+   "n": 1014,
+   "brier": 0.05198321708831066
+  },
+  "consensus": {
+   "bins": [
+    {
+     "lo": 0.0,
+     "hi": 0.1,
+     "mean_forecast": 0.0433372316466006,
+     "observed": 0.017341040462427744,
+     "count": 346
+    },
+    {
+     "lo": 0.1,
+     "hi": 0.2,
+     "mean_forecast": 0.11672512414493676,
+     "observed": 0.14285714285714285,
+     "count": 14
+    },
+    {
+     "lo": 0.4,
+     "hi": 0.5,
+     "mean_forecast": 0.4743145126610198,
+     "observed": 1.0,
+     "count": 11
+    },
+    {
+     "lo": 0.5,
+     "hi": 0.6,
+     "mean_forecast": 0.5260300445749759,
+     "observed": 1.0,
+     "count": 17
+    },
+    {
+     "lo": 0.7,
+     "hi": 0.8,
+     "mean_forecast": 0.7855769524216437,
+     "observed": 1.0,
+     "count": 5
+    },
+    {
+     "lo": 0.8,
+     "hi": 0.9,
+     "mean_forecast": 0.8284961495813877,
+     "observed": 1.0,
+     "count": 3
+    }
+   ],
+   "n": 396,
+   "brier": 0.03784212445055516
+  },
+  "baseline": {
+   "bins": [
+    {
+     "lo": 0.5,
+     "hi": 0.6,
+     "mean_forecast": 0.5,
+     "observed": 0.1111111111111111,
+     "count": 396
+    }
+   ],
+   "n": 396,
+   "brier": 0.25
+  }
+ }
+}

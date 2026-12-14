@@ -258,3 +258,16 @@ def test_prune_order_skips_the_owner_and_breaks_ties_by_incentive() -> None:
         neuron(3, "young", 0.0, registered=950),
     ])
     assert [n.uid for n in prune_order(state, 1_000)] == [2, 1]
+
+
+def test_prune_b1_waits_for_a_full_history() -> None:
+    prune = family(Prune, 2)
+    full = prune_world(None)
+    inst = prune.instances(full, 1_000)[0]
+    gappy = FnSource(
+        subnets_fn=full.subnets_fn,
+        neurons_fn=lambda n, b: None if 20_000 <= b < 22_000 else full.neurons_fn(n, b),
+        burn_fn=full.burn_fn,
+    )
+    assert prune.reference(full, inst, 40_000) is not None
+    assert family(Prune, 2).reference(gappy, inst, 40_000) is None

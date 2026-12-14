@@ -118,6 +118,17 @@ container forecast_localnet stopped and removed
 done in 31.1 min
 ```
 
+## Two validators on a lite source (15 December 2026)
+
+`uv run python scripts/localnet_e2e.py --validators 2 --lite` ran the same subnet with two validator processes, each with its own key, stake and store, both reading the replayed source through `SnapshotSource` with a 200-block state window (MECHANISM.md 6.3), so neither ever read source state older than 200 blocks. The run took 31.4 minutes and its report is `.localnet/report.json`.
+
+- **Identical hashes.** Both validators stored the same score-table SHA-256 for all 17 rounds they scored, and both committed the same hash for round 17 on chain (`baaf3cd498f5a637f9b816c089c90d6122c962876a338590fbd2fb8c4e8a3fea`, with the `pf-round:17` field).
+- **Resolution from snapshots.** 1,496 instances filed; all 440 instances of the 5 committed rounds resolved (44 void), from 389 recorded snapshot rows in a 1.6 MB store.
+- **Weights.** The model held incentive 0.9888 (on-chain weights `[(3, 65535), (4, 741)]`); the copier, lazy miner and replayer held 0.
+- **Verdict: fail, and why.** The `persistence` miner also passed the gate (skill +0.4083, weight 0.0009, incentive 0.0112, above the script's 0.01 bar). The likely cause is the cold start: a lite validator has no prune history from before it started recording, so its B1 was the uninformed 0.5, which a miner submitting the real trailing rate beats. The fix is in `Prune.reference`: B1 is now withheld (the instance is not scored) until every history origin has recorded outcomes, so a fresh lite validator pays nobody for `history_days + horizon` and then pays against the full baseline. This run predates that fix; it has not been rerun yet.
+
+The board in [docs/board/](board/) is built from this run's first validator store.
+
 ## Exact differences from testnet
 
 | | Testnet (TESTNET.md) | This localnet run |

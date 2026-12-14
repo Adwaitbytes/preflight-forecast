@@ -133,7 +133,22 @@ class Prune(ProbabilityFamily):
     def record_cutoff(self, view: SourceView, instance: Instance, cutoff: int) -> None:
         self._holds(view, instance, cutoff, cutoff)
 
+    def history_complete(self, view: SourceView, cutoff: int) -> bool:
+        """Whether every history origin at or after block 0 has outcomes. A validator on
+        snapshots lacks the history from before it started recording; until it has a full
+        one, its B1 would be the uninformed 0.5 and pay anyone who knows the base rate."""
+        step = self.registry.delta_blocks
+        count = max(1, self.registry.history_blocks // step)
+        latest = cutoff - self.horizon_blocks
+        latest -= latest % step
+        origins = [latest - j * step for j in range(count) if latest - j * step >= 0]
+        return all(self.outcomes_from(view, origin) for origin in origins)
+
     def reference(self, view: SourceView, instance: Instance, cutoff: int) -> Slot:
+        """The smoothed bucket rate; None (the instance is not scored) while the history
+        is incomplete."""
+        if not self.history_complete(view, cutoff):
+            return None
         same = [pruned for _, bucket, pruned in self.history(view, cutoff) if bucket == instance.bucket]
         return climatological_rate(sum(same), len(same))
 
