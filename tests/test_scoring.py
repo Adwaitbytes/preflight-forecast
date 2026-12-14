@@ -288,3 +288,8 @@ class TestRankWeights:
 
     def test_nobody_positive(self) -> None:
         assert rank_weights({"a": 0.0, "b": -1.0}) == {"a": 0.0, "b": 0.0}
+
+
+def test_softmax_weights_survive_a_skill_that_underflows() -> None:
+    weights = softmax_weights({"a": 5e-324, "b": None}, temperature=2.0)
+    assert weights == {"a": 1.0, "b": 0.0}

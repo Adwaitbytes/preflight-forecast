@@ -38,7 +38,8 @@ def test_round_arithmetic_matches_the_sdk(ts: float) -> None:
     assert drand_current_round(ts) == timelock.current_round(ts)
     r = drand_round_at(ts)
     assert drand_reveal_time(r) == timelock.reveal_time(r).timestamp()
-    assert drand_reveal_time(r) >= ts > drand_reveal_time(r) - sealing.QUICKNET_PERIOD
+    # like the SDK, rounds are found at millisecond resolution
+    assert drand_reveal_time(r) >= ts - 0.001 and ts > drand_reveal_time(r) - sealing.QUICKNET_PERIOD
 
 
 @pytest.mark.parametrize(

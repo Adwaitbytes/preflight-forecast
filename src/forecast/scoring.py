@@ -250,6 +250,11 @@ def softmax_weights(skills: Mapping[str, float | None], *, temperature: float) -
         # expm1 keeps tiny skills from cancelling to zero. Past the point where exp would
         # overflow, the -1 is lost beside exp(peak) anyway, so shift by the peak instead.
         raw[hotkey] = math.expm1(x) if peak < _EXP_SAFE else math.exp(x - peak)
+    if not any(raw.values()):
+        # Every positive skill was too small to survive the division: split evenly
+        # among the leaders rather than give nobody anything.
+        best = max(s for s in skills.values() if s is not None)
+        raw = {h: 1.0 if s == best else 0.0 for h, s in skills.items()}
     return _normalise(raw)
 
 
