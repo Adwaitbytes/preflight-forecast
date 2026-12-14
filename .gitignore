@@ -9,3 +9,4 @@ dist/
 .hypothesis/
 .DS_Store
 wallets/
+*.sqlite

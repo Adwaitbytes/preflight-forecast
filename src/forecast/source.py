@@ -9,9 +9,16 @@ returns None; the caller voids or abstains rather than guess.
 
 from __future__ import annotations
 
+import logging
+import pickle
+import sqlite3
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
+
+log = logging.getLogger("forecast.source")
 
 RAO_PER_TAO = 1_000_000_000
 BLOCKS_PER_DAY = 7_200
@@ -130,22 +137,76 @@ class ChainSource:
     """A live `SourceView` over a bittensor archive node. Read only.
 
     Built on the SDK's blocking client: `subnets.metagraph` for neurons, storage maps for
-    the universe, `timestamp` for block times. Each read is cached by its block, since
-    history at a fixed block never changes.
+    the universe, `timestamp` for block times. History at a fixed finalized block never
+    changes, so every read is cached in memory and, given `cache_path`, on disk: the public
+    archive meters historical reads per source, and a restart should not spend that budget
+    twice. When the endpoint refuses a read under its traffic policy, the read waits and
+    retries instead of failing the round.
     """
 
-    def __init__(self, client: Any) -> None:
+    def __init__(
+        self,
+        client: Any,
+        *,
+        cache_path: Path | None = None,
+        retries: int = 4,
+        backoff_s: float = 65.0,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self._client = client
         self._cache: dict[tuple[str, int, int], Any] = {}
+        self._retries = retries
+        self._backoff_s = backoff_s
+        self._sleep = sleep
+        self._disk: sqlite3.Connection | None = None
+        if cache_path is not None:
+            self._disk = sqlite3.connect(str(cache_path))
+            self._disk.execute("CREATE TABLE IF NOT EXISTS reads (key TEXT PRIMARY KEY, value BLOB NOT NULL)")
+        self._finalized: int | None = None
+
+    def _read(self, read: Callable[[], Any]) -> Any:
+        from bittensor.result import RpcPolicyError
+
+        for attempt in range(self._retries + 1):
+            try:
+                return read()
+            except RpcPolicyError as error:
+                if attempt == self._retries:
+                    raise
+                wait = self._backoff_s * (attempt + 1)
+                log.warning("archive refused a read (%s); retrying in %.0f s", error, wait)
+                self._sleep(wait)
+        raise AssertionError("unreachable")
 
     def _cached(self, kind: str, netuid: int, block: int, read: Callable[[], Any]) -> Any:
         key = (kind, netuid, block)
-        if key not in self._cache:
-            self._cache[key] = read()
-        return self._cache[key]
+        if key in self._cache:
+            return self._cache[key]
+        disk_key = f"{kind}:{netuid}:{block}"
+        if self._disk is not None:
+            row = self._disk.execute("SELECT value FROM reads WHERE key = ?", (disk_key,)).fetchone()
+            if row is not None:
+                # Our own cache file, written below from our own reads.
+                self._cache[key] = pickle.loads(row[0])
+                return self._cache[key]
+        value = self._read(read)
+        self._cache[key] = value
+        if self._disk is not None and block <= self._final_head():
+            with self._disk:
+                self._disk.execute(
+                    "INSERT OR REPLACE INTO reads VALUES (?, ?)", (disk_key, pickle.dumps(value))
+                )
+        return value
+
+    def _final_head(self) -> int:
+        if self._finalized is None:
+            self._finalized = self.head()
+        return self._finalized
 
     def head(self) -> int:
-        return int(self._client.finalized_block)
+        head = int(self._read(lambda: self._client.finalized_block))
+        self._finalized = head
+        return head
 
     def timestamp(self, block: int) -> float:
         return float(

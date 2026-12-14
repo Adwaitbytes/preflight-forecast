@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+
+import pytest
 
 from forecast.source import ChainSource, block_at_or_before, search_block, universe
 
@@ -66,11 +69,17 @@ class FakeClient:
     graph: Any = None
     finalized_block: int = 5_000
     calls: list[tuple[str, int | None]] = field(default_factory=list[tuple[str, int | None]])
+    failures: list[Exception] = field(default_factory=list[Exception])  # raised first, in order
+    always_fail: Exception | None = None
 
     def __post_init__(self) -> None:
         self.subnets = FakeSubnets(self.graph)
 
     def query_map(self, item: Any, params: list[Any] | None = None, *, block: int | None = None) -> list[tuple[Any, Any]]:
+        if self.always_fail is not None:
+            raise self.always_fail
+        if self.failures:
+            raise self.failures.pop(0)
         self.calls.append((item.name, block))
         return self.maps[item.name]
 
@@ -119,3 +128,35 @@ def test_chain_source_finds_blocks_by_time() -> None:
     assert view.block_at_or_after(1_700_000_000 + 12 * 4_000) == 4_000
     assert view.block_at_or_after(1_700_000_000 + 12 * 4_000 + 1) == 4_001
     assert view.block_at_or_after(1_700_000_000 + 12 * 6_000) == 6_000  # past the head: extrapolated
+
+
+def test_chain_source_waits_out_a_policy_refusal() -> None:
+    from bittensor.result import RpcPolicyError
+
+    client = FakeClient(maps={"Burn": [(1, 5)]}, failures=[RpcPolicyError("budget exhausted")])
+    slept: list[float] = []
+    view = ChainSource(client, backoff_s=10.0, sleep=slept.append)
+    assert view.burn(1, 100) == 5
+    assert slept == [10.0]
+
+
+def test_chain_source_gives_up_after_its_retries() -> None:
+    from bittensor.result import RpcPolicyError
+
+    client = FakeClient(maps={}, always_fail=RpcPolicyError("no"))
+    view = ChainSource(client, retries=2, sleep=lambda s: None)
+    with pytest.raises(RpcPolicyError):
+        view.burn(1, 100)
+
+
+def test_chain_source_disk_cache_survives_a_restart(tmp_path: Path) -> None:
+    client = FakeClient(maps={"Burn": [(1, 5)]})
+    ChainSource(client, cache_path=tmp_path / "c.sqlite").burn(1, 100)
+    calls = len(client.calls)
+    again = ChainSource(client, cache_path=tmp_path / "c.sqlite")
+    assert again.burn(1, 100) == 5
+    assert len(client.calls) == calls  # served from disk
+    again.burn(1, 6_000)  # past the finalized head: read, but never written to disk
+    third = ChainSource(client, cache_path=tmp_path / "c.sqlite")
+    third.burn(1, 6_000)
+    assert [c for c in client.calls if c[1] == 6_000] == [("Burn", 6_000), ("Burn", 6_000)]
