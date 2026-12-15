@@ -20,5 +20,5 @@ A map for judges, from each criterion to the files that back it. Only work in th
 | Working prototype | `neurons/miner.py`, `neurons/validator.py`, `scripts/simulate.py` |
 | Public forecast board | [docs/board/](board/) (static page for GitHub Pages, built by `scripts/board.py`) |
 | Demo video | Placeholder in the README; to be recorded |
-| Testnet deployment with netuid | README "Testnet deployment": **NETUID TBD** |
+| Testnet deployment with netuid | README "Testnet deployment": **NETUID 726**, live |
 | Short pitch or written GTM summary | [PITCH.md](PITCH.md) |
