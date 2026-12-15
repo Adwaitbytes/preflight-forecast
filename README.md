@@ -187,7 +187,7 @@ cd preflight-forecast
 uv sync
 ```
 
-**Checks.** 378 tests pass, and ruff and strict pyright are clean (15 December 2026).
+**Checks.** 387 tests pass, and ruff and strict pyright are clean (15 December 2026).
 
 ```sh
 uv run ruff check
@@ -267,7 +267,7 @@ docs/             MECHANISM.md, TESTNET.md, PITCH.md, SUBMISSION.md, JUDGING.md
 
 ## Status and what is next
 
-Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 378 tests pass, and ruff and strict pyright are clean.
+Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 387 tests pass, and ruff and strict pyright are clean.
 
 Not done yet, stated plainly:
 

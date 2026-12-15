@@ -4,7 +4,10 @@
     uv run python scripts/localnet_e2e.py --rounds 4    # fewer committed rounds
     uv run python scripts/localnet_e2e.py --validators 2 --lite
                                                         # two validators, separate stores,
-                                                        # each on 200 blocks of source state
+                                                        # each on 200 blocks of source state;
+                                                        # 20 committed rounds, about an hour
+    uv run python scripts/localnet_e2e.py --validators 2 --lite --no-commit-reveal
+                                                        # the same, weights in the clear
 
 From a clean state to on-chain weights:
 
@@ -89,6 +92,11 @@ VERSION_KEY = 1
 # The simulator's warm-up: genesis sits 12 mainnet days into the panels, half a 6-hour
 # snapshot past the grid, so the localnet replays the same stretch the simulator scores.
 WARMUP_BLOCKS = 12 * 7_200 + 900
+# With --lite: B1's history in rounds, so the validators' warm-up (history plus one
+# 12-round horizon) ends inside the run, and the rounds the miners commit by default, so
+# several rounds are scored after it.
+LITE_HISTORY_ROUNDS = 4
+LITE_ROUNDS = 20
 MINER_LEAD_BLOCKS = 240
 TRANSIENT = ("nonce", "banned", "priority", "outdated", "stale", "future", "temporarily", "timeout", "connection")
 
@@ -253,13 +261,18 @@ def create_subnet(chain: Chain, owner: DevWallet) -> int:
     return max(created)
 
 
-def configure(chain: Chain, netuid: int) -> None:
+def configure(chain: Chain, netuid: int, commit_reveal: bool = True) -> None:
     """TESTNET.md section 4, by sudo instead of the rate-limited owner path, with a
-    100-block tempo instead of 360."""
+    100-block tempo instead of 360. Without `commit_reveal`, weights are set in the clear:
+    the chain reveals committed weights only once its drand worker has stored the reveal
+    round, and on long runs api.drand.sh answers that worker with 429 until it falls behind."""
     admin = bt.calls.AdminUtils
     settings: list[tuple[str, Any]] = [
         (f"tempo {TEMPO}", admin.sudo_set_tempo(netuid=netuid, tempo=TEMPO)),
-        ("commit reveal on", admin.sudo_set_commit_reveal_weights_enabled(netuid=netuid, enabled=True)),
+        (
+            f"commit reveal {'on' if commit_reveal else 'off'}",
+            admin.sudo_set_commit_reveal_weights_enabled(netuid=netuid, enabled=commit_reveal),
+        ),
         ("commit reveal period 1", admin.sudo_set_commit_reveal_weights_interval(netuid=netuid, interval=1)),
         (f"weights version {VERSION_KEY}", admin.sudo_set_weights_version_key(netuid=netuid, weights_version_key=VERSION_KEY)),
         ("weights rate limit 0", admin.sudo_set_weights_set_rate_limit(netuid=netuid, weights_set_rate_limit=0)),
@@ -295,9 +308,11 @@ def measured_block_seconds(chain: Chain, span: int = 200) -> float:
     return round(elapsed / (head - first), 4)
 
 
-def run_registry(genesis: int, block_seconds: float) -> tuple[Path, float]:
+def run_registry(genesis: int, block_seconds: float, history_rounds: int | None = None) -> tuple[Path, float]:
     """registry/localnet.json for this chain: its genesis and measured block time, with
-    every horizon and the history kept at the same number of blocks."""
+    every horizon and the history kept at the same number of blocks. `history_rounds`
+    shortens the history to that many rounds: a lite validator records its own history,
+    and withholds B1 until it is complete, so a full template history would outlast the run."""
     template = load_registry(TEMPLATE).registry
     data = template.model_dump(mode="json")
     # Quantised so every horizon, a whole number of the shortest, is a whole number of
@@ -310,7 +325,12 @@ def run_registry(genesis: int, block_seconds: float) -> tuple[Path, float]:
     data.update(
         genesis_block=genesis,
         block_seconds=block_seconds,
-        history_days=round(template.history_days * scale, 6),
+        history_days=round(
+            template.history_days * scale
+            if history_rounds is None
+            else history_rounds * template.delta_blocks * block_seconds / 86_400,
+            9,
+        ),
         name=f"{template.name} (genesis {genesis})",
     )
     raw = json.dumps(data, indent=2).encode()
@@ -428,22 +448,31 @@ def running_chain(keep: bool) -> Generator[None]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--rounds", type=int, default=5, help="rounds the miners commit")
+    parser.add_argument("--rounds", type=int, default=None, help=f"rounds the miners commit (5, or {LITE_ROUNDS} with --lite)")
     parser.add_argument("--timeout-min", type=float, default=90.0)
     parser.add_argument("--keep-container", action="store_true", help="leave the chain up, for debugging")
     parser.add_argument("--validators", type=int, choices=(1, 2), default=1, help="validators to run")
     parser.add_argument("--lite", action="store_true", help="validators read only recent state, via snapshots")
+    parser.add_argument(
+        "--no-commit-reveal", action="store_true",
+        help="set weights in the clear, for runs longer than the chain's drand worker keeps up with",
+    )
     args = parser.parse_args()
+    if args.rounds is None:
+        args.rounds = LITE_ROUNDS if args.lite else 5
     if not (PANELS / "uid_panel.parquet").exists():
         raise E2EError(f"{PANELS} has no panels; run the backtest fetch first (backtest/README)")
 
     started = time.monotonic()
     shutil.rmtree(RUN_DIR, ignore_errors=True)
     LOGS.mkdir(parents=True)
-    report: dict[str, Any] = {"rounds": args.rounds, "validators": args.validators, "lite": args.lite}
+    report: dict[str, Any] = {
+        "rounds": args.rounds, "validators": args.validators, "lite": args.lite,
+        "commit_reveal": not args.no_commit_reveal,
+    }
     say("starting a fresh localnet container (archive state on the RPC node)")
     with running_chain(args.keep_container):
-        report.update(run(args.rounds, args.timeout_min * 60, started, args.validators, args.lite))
+        report.update(run(args.rounds, args.timeout_min * 60, started, args.validators, args.lite, not args.no_commit_reveal))
     report["seconds"] = round(time.monotonic() - started, 1)
     (RUN_DIR / "report.json").write_text(json.dumps(report, indent=2, default=str))
     say(f"done in {report['seconds'] / 60:.1f} min; report in {RUN_DIR / 'report.json'}")
@@ -454,7 +483,9 @@ def round_hashes(path: Path) -> dict[int, str]:
     return {int(r): str(h) for r, h in store_rows(path, "SELECT round_id, sha256 FROM round_scores")}
 
 
-def run(rounds: int, timeout_s: float, started: float, validators: int = 1, lite: bool = False) -> dict[str, Any]:
+def run(
+    rounds: int, timeout_s: float, started: float, validators: int = 1, lite: bool = False, commit_reveal: bool = True
+) -> dict[str, Any]:
     chain = Chain()
     report: dict[str, Any] = {}
     spec = chain.client.query(("System", "LastRuntimeUpgrade"))
@@ -474,7 +505,7 @@ def run(rounds: int, timeout_s: float, started: float, validators: int = 1, lite
 
     netuid = create_subnet(chain, owner)
     say(f"owner {owner.coldkey_ss58[:10]}... created netuid {netuid}")
-    configure(chain, netuid)
+    configure(chain, netuid, commit_reveal)
     chain.execute("start call", bt.StartCall(netuid), owner)
     owner_uid = chain.uid(netuid, owner.hotkey_ss58)
 
@@ -507,7 +538,7 @@ def run(rounds: int, timeout_s: float, started: float, validators: int = 1, lite
 
     block_seconds = measured_block_seconds(chain)
     genesis = chain.head + 40
-    registry_path, block_seconds = run_registry(genesis, block_seconds)
+    registry_path, block_seconds = run_registry(genesis, block_seconds, LITE_HISTORY_ROUNDS if lite else None)
     loaded = load_registry(registry_path)
     registry = loaded.registry
     panel = PanelSource(PANELS, clock=BlockClock(0.0, block_seconds))

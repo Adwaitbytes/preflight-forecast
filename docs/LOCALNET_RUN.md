@@ -120,12 +120,46 @@ done in 31.1 min
 
 ## Two validators on a lite source (15 December 2026)
 
-`uv run python scripts/localnet_e2e.py --validators 2 --lite` ran the same subnet with two validator processes, each with its own key, stake and store, both reading the replayed source through `SnapshotSource` with a 200-block state window (MECHANISM.md 6.3), so neither ever read source state older than 200 blocks. The run took 31.4 minutes and its report is `.localnet/report.json`.
+`uv run python scripts/localnet_e2e.py --validators 2 --lite --no-commit-reveal` ran the same subnet with two validator processes, each with its own key, stake and store, both reading the replayed source through `SnapshotSource` with a 200-block state window (MECHANISM.md 6.3), so neither ever read source state older than 200 blocks. It **passed** in 56.2 minutes; its report is `.localnet/report.json`.
 
-- **Identical hashes.** Both validators stored the same score-table SHA-256 for all 17 rounds they scored, and both committed the same hash for round 17 on chain (`baaf3cd498f5a637f9b816c089c90d6122c962876a338590fbd2fb8c4e8a3fea`, with the `pf-round:17` field).
-- **Resolution from snapshots.** 1,496 instances filed; all 440 instances of the 5 committed rounds resolved (44 void), from 389 recorded snapshot rows in a 1.6 MB store.
-- **Weights.** The model held incentive 0.9888 (on-chain weights `[(3, 65535), (4, 741)]`); the copier, lazy miner and replayer held 0.
-- **Verdict: fail, and why.** The `persistence` miner also passed the gate (skill +0.4083, weight 0.0009, incentive 0.0112, above the script's 0.01 bar). The likely cause is the cold start: a lite validator has no prune history from before it started recording, so its B1 was the uninformed 0.5, which a miner submitting the real trailing rate beats. The fix is in `Prune.reference`: B1 is now withheld (the instance is not scored) until every history origin has recorded outcomes, so a fresh lite validator pays nobody for `history_days + horizon` and then pays against the full baseline. This run predates that fix; it has not been rerun yet.
+**Why 20 rounds.** A lite validator records its own history, and prune B1 is withheld until every history origin has a recorded outcome, so nothing is scored for the history plus one horizon. With `--lite` the run registry keeps 4 rounds of history (`LITE_HISTORY_ROUNDS`) and the miners commit 20 rounds by default, so B1 exists from round 15 and rounds 15 to 20 are scored. Rounds 1 to 14 resolve but pay nobody.
+
+**Why weights in the clear.** The first attempt (commit-reveal on, same command without the flag) stopped paying after about 15 minutes: the chain's drand worker got HTTP 429 from api.drand.sh (130,564 refusals in the container log), `Drand.LastStoredRound` stalled at 34,841,813, and the chain could not reveal any weights committed after that. Both validators had set `{3: 1.0}` five times from block 9,010, and on-chain weights stayed at the owner. The 31-minute runs above finish before the worker falls behind. `--no-commit-reveal` sets weights in the clear for this long run; commit-reveal itself is shown by the single-validator run. The validators still opened every miner payload with real quicknet timelock decryption, from the drand HTTP API.
+
+**Real output:**
+
+```
+[16:20:57] hyperparameters {'tempo': 100, 'commit_reveal_weights_enabled': False, 'commit_reveal_period': 1, 'weights_version': 1, 'weights_rate_limit': 0, 'immunity_period': 5000, 'max_validators': 64, 'activity_cutoff': 1388}
+[16:20:57] measured 0.33611111111111114 s per block; genesis 344; DELTA 300 blocks; host block h replays mainnet block 9512656 + h; registry sha256 d3de269747e45ce84881fe8777f47cb25665bdd7610d3fef3a3bafa1716700fc
+[17:15:19] window ending round 33; baselines burn_avg_12h=B1, prune_12h=B2
+[17:15:19]  uid  miner             skill      se   cov rnds pool  weight  status
+[17:15:19]    3  model           +0.5906  0.1101  1.00    6    -  1.0000  ELIGIBLE
+[17:15:19]    5  copier          -0.3318  0.1763  0.94    6    -  0.0000  S -0.3318 <= 0.1763
+[17:15:19]    4  persistence     -0.3483  0.2059  1.00    6    -  0.0000  S -0.3483 <= 0.2059
+[17:15:19]    6  lazy            -1.0000  0.0000  0.00    6    -  0.0000  coverage 0.00; S -1.0000 <= 0.0050
+[17:15:19]    7  replayer        -1.0000  0.0000  0.00    6    -  0.0000  coverage 0.00; S -1.0000 <= 0.0050
+[17:15:19] score table sha256 d9e182b0ee8e544db90cf76777c24768947b0a27ad5af40a87db5d9269be7b4d
+[17:15:19] on-chain weights of validator uid 1: [(3, 65535)]
+[17:15:19] uid  0 owner        incentive 0.000000 emission 0.000000000β
+[17:15:19] uid  1 validator    incentive 0.000000 emission 22.366801521β
+[17:15:19] uid  2 5GTaXCfQpi   incentive 0.000000 emission 18.633427259β
+[17:15:19] uid  3 model        incentive 1.000000 emission 41.000228800β
+[17:15:19] uid  4 persistence  incentive 0.000000 emission 0.000000000β
+[17:15:19] uid  5 copier       incentive 0.000000 emission 0.000000000β
+[17:15:19] uid  6 lazy         incentive 0.000000 emission 0.000000000β
+[17:15:19] uid  7 replayer     incentive 0.000000 emission 0.000000000β
+[17:15:19] two validators, separate stores: 32 rounds scored by both, identical hashes: True
+[17:15:19] verdict: pass (model incentive 1.0000, others max 0.0000)
+[17:15:19] container forecast_localnet stopped and removed
+[17:15:19] done in 56.2 min; report in .localnet/report.json
+```
+
+(uid 2 is the second validator.)
+
+- **Identical hashes.** Both validators stored the same score-table SHA-256 for all 32 rounds they scored, and both committed the same hash for round 32 on chain (`7ee5bcdf09c1c130d357f266507c423a7339cd6e6afea55172ac4d5d9bdedeb0`). The failed first attempt also had identical hashes for all 35 of its rounds.
+- **Resolution from snapshots.** 2,816 instances filed; all 1,760 instances of the 20 committed rounds resolved (96 void), from 712 recorded snapshot rows in a 3.2 MB store.
+- **Weights.** The honest model holds all the incentive (1.0); persistence, the copier, the lazy miner and the replayer hold 0. The cold-start problem of the earlier lite run (persistence earning 0.0112 against an uninformed B1) is gone: persistence now scores -0.35.
+- **Admission.** `registry/localnet.json` keeps `e_round_tao = 0`: localnet emission is worthless, so the forced-prune rule of MECHANISM.md 5.9 admits every instance and all 80 prune slots a round were filed.
 
 The board in [docs/board/](board/) is built from this run's first validator store.
 
@@ -142,7 +176,7 @@ The board in [docs/board/](board/) is built from this run's first validator stor
 | Registry | `registry/testnet.json`: DELTA 1,800; prune 7-day (0.6) and 1-day (0.3); burn 1-day (0.1); window 28; history 30 days | `registry/localnet.json`: DELTA **300**; **prune 12-hour (0.9) and burn 12-hour (0.1)**; window 24; history 12 mainnet days. Rewritten at run time with the chain's genesis and measured block time, with every horizon kept at the same number of blocks |
 | Source chain | Live mainnet through the archive (`SOURCE=archive`) | **Replayed mainnet panels** (`--source replay`), one mainnet block per host block, at about 36 times real time; 6-hour state resolution |
 | Embargo and admission tolerances | E = 1,800 blocks, about 6 h; S4 and S5 tolerances of -600 s and +3,600 s | E = 300 blocks, about 100 s. The S4 and S5 tolerances are absolute seconds sized for 12 s blocks, so on this chain they are far looser than one round. They held here only because every miner sealed to the right round |
-| Validators | 2, one stake each | 1, staked τ1,000 |
+| Validators | 2, one stake each | 1, staked τ1,000 (2 with `--validators 2`) |
 | Miners | baseline, model, copier | model, persistence, copier, lazy and replayer, each with its own coldkey, so nothing pools |
 | Miner timing | `--lead-blocks 25` | `--lead-blocks 240`: commit about 60 blocks into each 300-block round |
 | Weights interval | 360 blocks | 300 blocks (one round) |
@@ -158,6 +192,7 @@ The board in [docs/board/](board/) is built from this run's first validator stor
 uv sync
 docker pull ghcr.io/raofoundation/subtensor-localnet:devnet
 uv run python scripts/localnet_e2e.py          # about 31 minutes; --rounds N, --keep-container
+uv run python scripts/localnet_e2e.py --validators 2 --lite --no-commit-reveal   # about 56 minutes
 ```
 
 The script needs `backtest/data/*_panel.parquet` and uses ports 9944 and 9945. It writes its logs, the wallets, the run registry, the validator store and `report.json` under `.localnet/`.
