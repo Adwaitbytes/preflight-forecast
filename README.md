@@ -10,6 +10,7 @@ Track 1, Build a Subnet. 2026 Bittensor Global Hackathon. Built by Adwait Keshar
 |---|---|
 | Testnet deployment | **NETUID: TBD** (runbook: [docs/TESTNET.md](docs/TESTNET.md)) |
 | Demo video | **Coming soon.** A Forecast demo will be linked here. Until then, the [Preflight product video](https://drive.google.com/file/d/1h2e8JKmDZNxMYGIeYhRd8QaqjNFUZslB/view?usp=sharing) shows the existing tool this subnet plugs into. |
+| Public forecast board | [adwaitbytes.github.io/preflight-forecast/board](https://adwaitbytes.github.io/preflight-forecast/board/) (built by `scripts/board.py`; today from the localnet run) |
 | Mechanism spec | [docs/MECHANISM.md](docs/MECHANISM.md) |
 | Backtest | [backtest/REPORT.md](backtest/REPORT.md) |
 | Pitch and go-to-market | [docs/PITCH.md](docs/PITCH.md) |
