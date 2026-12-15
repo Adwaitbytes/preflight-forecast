@@ -495,7 +495,15 @@ Gain(k) <= W * E_round * (BETA / 4) * dS_max(k)
 C_manip(k) >= KAPPA * Gain(k),   KAPPA = 3
 ```
 
-`C_manip(k)` is the cheapest way to force one instance's outcome, evaluated per instance at `O_r` from that subnet's burn: one burn for a prune instance, 24 burns for a burn day-average (`manipulation_cost_tao` in each plugin). `dS_max` uses the registry's `max_loss_ratio` (default 10) in place of `L_max / Lbar_b`; the backtest has not calibrated it yet. Instances that fail are dropped from the round deterministically. The rule tightens on its own as emission grows. Both shipped registries set `e_round_tao = 0`, so the bound admits every instance; on testnet emission is worthless anyway, and the value must be set before mainnet.
+`C_manip(k)` is the cheapest way to force one instance's outcome, evaluated per instance at `O_r` from that subnet's burn: `k + 1` rank-escalated burns for a prune instance at prune rank `k`, 24 burns for a burn day-average (`manipulation_cost_tao` in each plugin). For the prune families the gain is the marginal one below, sized by the family's `baseline_loss` (the backtest's base-rate Brier); other families fall back to `max_loss_ratio` (default 10) in place of `L_max / Lbar_b`. Every input is read from the source at `O_r` or from the registry, so every validator drops the same instances, and `recompute_round` reproduces them. Because `Gain` is proportional to `e_round_tao`, the rule tightens as the host's emission grows: the owner keeps `e_round_tao` at the host's trailing miner emission per round, and a registry change takes effect two rounds after its hash is on chain (section 2.2).
+
+The shipped settings:
+
+| Registry | `e_round_tao` | `baseline_loss` (prune_7d, prune_1d) | `KAPPA` | `score_share` | Why |
+|---|---|---|---|---|---|
+| `v1.json` (mainnet) | 1.0 (1 TAO a day, one round a day) | 0.1313, 0.0334 | 3 | 1 | A young subnet's miner emission; at it, about a quarter of 1-day and a sixth of 7-day prune instances are admitted (table below) |
+| `testnet.json` | 0 | 0.1313, 0.0334 | 3 | 1 | Testnet emission is worthless, so forcing earns nothing and every instance is admitted |
+| `localnet.json` | 0 | none | 3 | 1 | Localnet emission is worthless; the 12-hour family has no backtested base rate |
 
 **Defence 2: targets shaped to resist manipulation.**
 
@@ -527,9 +535,50 @@ On the gain side, with the production registry (`W` = 7 daily rounds, `BETA` = 1
 | prune_7d | 0.6 | 0.00816 | 7 (the UID is drawn every day until it goes) |
 | prune_1d | 0.3 | 0.01604 | 1 |
 
-So `Gain <= 1.92 x E_round` per forced prune. Mainnet subnets paid their miners a median of 11.26 TAO per day over the panel (p10 5.37, p90 57.57, max 367.8, over 138 subnets), so at a median host the bound is 21.6 TAO against a cost of 0.0005 TAO. `KAPPA = 3` would need a 64.9 TAO burn; no universe burn in the panel clears it, and the most expensive one (2.84 TAO) clears it only while the host pays miners at most 0.49 TAO per day. The bound is loose (an honest forecaster's expected Brier loss is at most 0.25, not 1, so the realistic gain is at least 4 times smaller), but not loose enough to close a gap of four orders of magnitude.
+So `Gain <= 1.92 x E_round` per forced prune. Mainnet subnets paid their miners a median of 11.26 TAO per day over the panel (p10 5.37, p90 57.57, max 367.8, over 138 subnets), so at a median host the bound is 21.6 TAO against a cost of 0.0005 TAO. `KAPPA = 3` would need a 64.9 TAO burn; no universe burn in the panel clears it, and the most expensive one (2.84 TAO) clears it only while the host pays miners at most 0.49 TAO per day. That first bound looked loose (an honest forecaster's expected Brier loss is at most 0.25, not 1), but measuring with the engine shows it is not: forcing an unlikely prune also hurts every competitor, which brings the realistic gain back to 41% to 79% of a bound of the same size (below).
 
-**What this means.** At December 2026 burns, registration cost does not protect a prune target on mainnet. Testnet is safe because its emission is worthless (`e_round_tao = 0`). Before mainnet, `e_round_tao` must be set to the host's real miner emission, and the A3 rule (`admit`) then drops every prune instance whose burn is below `KAPPA x Gain`, which today would be all of them. The prune families therefore launch on mainnet only with one of: a detection rule that fresh coldkeys cannot evade (the next candidate is a funding trace, since a fresh coldkey must receive the burn by an on-chain transfer, which a validator can see at the head), or a host emission small enough that the bound holds. Section 10 lists this as the first open risk.
+**The fix: price each instance at its marginal gain, and admit only what costs more to force.** Three changes, all in code:
+
+1. **A marginal gain, checked against the engine.** Forcing one prune outcome whose honest probability is `q` lowers the forcer's expected Brier loss by up to `q(1 - q)` and raises every honest competitor's by up to `1 - q`, so the skill gap moves by up to `1 - q^2` over `n` scored instances. The bound is now `Gain = repeats x W x E_round x (BETA / 4) x omega x (1 - q^2) / (n x Lbar_b)`, with `q` the instance's B1 at the open and `Lbar_b` the backtest's base-rate Brier (`baseline_loss` in `registry/v1.json`). `scripts/manipulation_gain.py` measures the forcer's weight change with the real engine (gate, pooling, softmax) over a 7-round window of 80 instances, against fields where it is tied, leading or behind: the measured gain is 0.41 to 0.79 of the bound in every cell (40 seeded draws each). Forcing an unlikely prune pays most, because it hurts every competitor who forecast it low.
+2. **Cost by rank.** Forcing the UID at prune rank `k` takes `k + 1` registrations at an escalating burn: `cost = burn x sum_{i<=k} 1.26^i`. UIDs leaving immunity can only make it dearer, so this is the minimum.
+3. **Admission** (A3, `admit`): an instance is drawn only if `cost >= KAPPA x Gain`, `KAPPA = 3`.
+
+**A random scoring subset does not help, so it is off.** `score_share` scores a random `m` of each round's `N` instances per family, seeded by the drand randomness of the first beacon round at or after the resolve block, so nobody knows the subset while the outcome can still be moved; it is deterministic and `recompute_round` reproduces it (`tests/test_manipulation.py`). But it does not lower the expected gain: an instance is scored with probability `m / N` and then counts `N / m` times as much. The engine agrees: with half the instances scored, the measured gain falls only from 0.0404 to 0.0385 of the forcer's weight (tied, `q = 0.05`). It only adds noise to honest skill, so the shipped registries keep `score_share = 1`.
+
+**What admission keeps** (`backtest/admission.py`, the 14 held-out days, the production registry, results in `backtest/results/admission.md`). Host miner emission per daily round, then the admitted share of instances and of subnet-days, and the gradient-boosting model's Brier skill against B1 on the admitted instances (95% day-block bootstrap) and AUC:
+
+| Horizon | Host emission (TAO/day) | instances admitted | subnet-days | skill vs B1 | AUC |
+|---|---|---|---|---|---|
+| 1 day | 0 (testnet) | 100% | 100% | +0.732 [0.612, 0.798] | 0.974 |
+| 1 day | 0.01 | 49.3% | 49.3% | +0.732 [0.581, 0.798] | 0.969 |
+| 1 day | 1 | 26.0% | 35.7% | +0.197 [0.041, 0.332] | 0.876 |
+| 1 day | 5.37 (p10 subnet) | 9.5% | 26.4% | +0.154 [-0.005, 0.481] | 0.893 |
+| 1 day | 11.26 (median subnet) | 2.8% | 11.4% | no positives left | |
+| 7 days | 0 (testnet) | 100% | 100% | +0.612 [0.514, 0.696] | 0.951 |
+| 7 days | 0.01 | 49.1% | 50.0% | +0.570 [0.425, 0.694] | 0.913 |
+| 7 days | 1 | 15.9% | 31.3% | +0.400 [0.008, 0.641] | 0.888 |
+| 7 days | 5.37 (p10 subnet) | 0.6% | 2.5% | no positives left | |
+| 7 days | 11.26 (median subnet) | 0% | 0% | | |
+
+The skill against B1 holds wherever anything is admitted, but coverage falls fast with emission: the cheap instances are exactly the ones on subnets sitting at the 0.0005 TAO minimum burn.
+
+**Does forcing pay?** `scripts/forcer.py` runs the simulator on the replayed mainnet panel with a rational forcer: before each cutoff it registers fresh keys (invisible to the insider void) to force every prune instance whose rank-escalated burn is below its own estimate of the gain, pays that burn, and forecasts 1.0; the same miner also runs honestly for comparison. At 1 TAO/day of host miner emission:
+
+`uv run python scripts/forcer.py` (testnet registry, 4 rounds a day, 0.25 TAO a round):
+
+| Admission | prune instances filed | forced | burns paid (TAO) | miner emission, forcing (TAO) | same miner, honest (TAO) | attack profit (TAO) |
+|---|---|---|---|---|---|---|
+| off | 18,560 | 3,180 | 216.83 | 27.00 | 20.00 | -209.83 |
+| on | 3,950 | 5 | 3.30 | 2.00 | 2.00 | -3.30 |
+
+Without admission, forcing did move emission: the forcer earned 7 TAO (35%) more than the same miner honest. It still lost money, because it priced each instance at the bound, which overstates the gain once thousands of forced instances share one window; a forcer who forced only the cheapest few would keep part of that 7 TAO, and admission exists for that case. With admission on, 21% of prune instances are filed, the forcer found 5 it believed profitable, paid 3.30 TAO and earned nothing extra. The honest earnings also fall, from 20 to 2 TAO: we have not broken this down yet, but the likely cause is that with a fifth of the prune instances the model clears the significance gate in fewer rounds, and emission nobody is eligible for is burned (section 4.8). Either way it is the coverage cost again, measured in emission.
+
+**What this means, honestly.**
+
+- **With admission on, forcing loses money**, by construction: every admitted instance costs at least three times the most forcing it can earn, and the simulated forcer found only 5 instances it believed profitable, paid 3.30 TAO and gained nothing.
+- **The price is coverage, and it is a frontier, not a cliff.** At a host paying its miners 1 TAO a day, about a quarter of 1-day and a sixth of 7-day prune instances are admitted; at 5.37 TAO a day (the p10 subnet) about a tenth of 1-day instances and almost no 7-day ones; at the median subnet's 11.26 TAO a day, almost none. What is admitted keeps its skill against B1.
+- **The plan.** The subnet launches with `e_round_tao` at 1 TAO a day (`registry/v1.json`), where the table above says a quarter and a sixth of prune instances are admitted. As the host's emission grows, the owner raises `e_round_tao` and every validator's admission tightens with it, so emission never buys more forcing than it pays for; what shrinks is coverage, not safety. Coverage comes back when burns on the target subnets rise (the cost side scales with the burn), and `backtest/admission.py` re-measures the frontier from the burn and emission panels in `backtest/data` whenever they are refreshed.
+- **Residual risks.** `q` comes from B1, which a forcer can shade by forcing history too (it then pays for that history); the bound assumes one forcer, not a coalition; and fresh coldkeys still evade the insider void, so detection adds nothing the cost bound does not already give.
 
 **Is forecasting something you can affect exploitable at all?** Only when the payoff from moving the outcome is larger than the cost of moving it. Defence 1 makes that comparison explicit and enforces it per family and per instance. The remaining exposure is the gap between the bound's assumptions and reality, such as `C_manip` estimates and correlated instances. Section 8 lists it.
 
@@ -656,7 +705,7 @@ The miner (`neurons/miner.py`, `src/forecast/miner.py`) takes a `--strategy`; th
 | `N_MIN`, `S_MIN`, `Z` | 5, 0.005, 1.0 | 3, 0.005, 1.0 |
 | `BETA` | 15 (`backtest/REPORT.md` answer (d)) | 15 |
 | `KAPPA` | 3 | 3 |
-| `e_round_tao` (for the manipulation bound) | 0, to be set before mainnet | 0 |
+| `e_round_tao` (for the manipulation bound) | 1.0 TAO a round (one round a day), raised with the host's miner emission | 0 (worthless emission) |
 | history for baselines | 30 days | 30 days |
 | payload cap | 960 inner bytes | same |
 
@@ -736,7 +785,7 @@ This is about as cheap as a subnet can be to run, so most emission goes to forec
 1. **Small, correlated universe.** There is a bounded set of subnets and only a few families. Instances within a round are correlated (one market-wide TAO move hits every pay target at once), so the effective sample size is smaller than the count. That weakens the luck and sybil defence in 5.2. Mitigation: a 7-day window, the significance gate, and backtested effective sample sizes.
 2. **Strong persistence.** On calm targets, every miner's skill may sit near 0. Emission then gets burned (section 4.8). That is correct, but it is unattractive to miners. The backtest must show residual uncertainty (A1) before a family ships.
 3. **Residual lag-copying** (5.1). Copying the best lagged miner can earn a little on slow targets. In the simulator replay it scores -0.16 against the reference model's +0.22. A longer embargo reduces this but delays the product.
-4. **The manipulation bound does not hold on mainnet at today's burns** (5.9). A forced prune costs 0.0005 TAO on most of the largest full subnets, against a worst-case gain of 1.92 rounds of host miner emission. The insider void catches a miner's own coldkeys but not fresh ones. Testnet is unaffected (worthless emission); mainnet needs a fresh-coldkey detection rule, or a small host emission, before the prune families carry real emission. A well-funded actor who values something besides emission (for example, a position in alpha) is outside the model either way.
+4. **Manipulation is priced out, at the cost of coverage** (5.9). A forced prune costs 0.0005 TAO on most of the largest full subnets. The admission rule now admits an instance only if forcing it costs at least 3 times its marginal gain (checked against the engine), so forcing admitted instances loses money (the simulated forcer lost 3.30 TAO). But at the median mainnet subnet's miner emission (11.26 TAO a day) almost no prune instance is admitted, and at 1 TAO a day about a quarter (1 day) and a sixth (7 days) are. The plan: launch at 1 TAO a day (`registry/v1.json`), raise `e_round_tao` with the host's emission so admission tightens as the prize grows, and re-measure the frontier with `backtest/admission.py` from refreshed burn and emission panels in `backtest/data`. Fresh coldkeys evade the insider void; coalitions and actors who value something besides emission (for example, a position in alpha) are outside the model.
 5. **Tournament payouts are not strictly proper** (4.8). A moderate `BETA` and long windows limit the gain from exaggeration, but do not remove it.
 6. **External dependencies.** drand availability (verifiable, but if it is unavailable, scoring is delayed until it returns); a lite node that the validator polls at least once per 200 blocks (an outage longer than that voids the instances whose blocks it missed, for this validator only, until it imports a snapshot set); the 1,024-byte timelock cap (**UNVERIFIED**); the maximum `immunity_period` (**UNVERIFIED**).
 7. **Owner centralisation.** The owner chooses the targets. Mitigations: the registry hash is on chain, changes take effect two rounds later, and the A1 to A5 criteria are public. Choosing targets is still not decentralised.

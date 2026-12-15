@@ -116,7 +116,7 @@ The full specification is [docs/MECHANISM.md](docs/MECHANISM.md). The short vers
 | Sybils with spread-out variants | Burn per seat, same-coldkey and near-duplicate pooling, significance gate, many instances per window | simulator `sybil-1..3`: pooled into one component, weight 0 |
 | Skipping hard instances | Abstaining scores twice the baseline loss; coverage must be at least 0.8 | simulator `lazy`: coverage 0.05, weight 0 |
 | Weight copying by validators | Commit-reveal on weights; honest computation is cheap; copiers cannot change what miners earn | MECHANISM.md 5.3 |
-| Forcing a prune to make a forecast true | Outcomes are voided when an insider coldkey (any host UID holder) registered on the target subnet after the round opened, or owns the UID itself; the payoff bound counts every round one forced prune settles. **Not solved on mainnet:** a forced prune costs 0.0005 TAO on most large subnets, below the gain bound at any real host emission, and fresh coldkeys evade the void (numbers in MECHANISM.md 5.9) | `scripts/manipulation_cost.py`, `src/forecast/targets/` |
+| Forcing a prune to make a forecast true | Each instance is admitted only if forcing it (k + 1 registrations at an escalating burn to reach prune rank k) costs at least 3 times its marginal gain, a bound the engine confirms (measured gain 41% to 79% of it); outcomes are also voided when a host coldkey registered on the target after the open or owns the UID. With admission on, the simulated forcer paid 3.30 TAO in burns and earned nothing extra; the cost is coverage: at 1 TAO/day of host miner emission about a quarter of 1-day and a sixth of 7-day instances are admitted, and almost none at the median mainnet subnet's 11.26 TAO/day (MECHANISM.md 5.9) | `scripts/manipulation_gain.py`, `scripts/forcer.py`, `backtest/admission.py` |
 | Late commitments | Not in the cutoff snapshot | simulator `late`: rejected every round |
 
 ## Results
@@ -217,7 +217,7 @@ Flags fall back to the environment variables `NETWORK` (host chain, default `tes
 
 **Localnet.** `uv run python scripts/localnet_e2e.py` runs the whole subnet on a real local subtensor chain, from a fresh container to on-chain weights, in about 31 minutes. It uses drand-sealed commitments, the real neuron processes, commit-reveal weights, and the backtest's mainnet panels replayed as the source. The honest model ends with incentive 1.0; persistence, the copier, the lazy miner and the replayer end with 0. The output and every difference from testnet are in [docs/LOCALNET_RUN.md](docs/LOCALNET_RUN.md).
 
-**Audit and board.** `uv run python scripts/recompute_round.py <round> --snapshots validator.sqlite --netuid <NETUID>` rebuilds a round's score-table hash from chain data plus the snapshot set. `uv run python scripts/board.py --store validator.sqlite --source "<where>"` exports the public board to `docs/board/` (consensus prune odds, the skill leaderboard, round hashes and a reliability chart), a static page for GitHub Pages. `uv run python scripts/manipulation_cost.py` prints the forced-prune cost numbers of MECHANISM.md 5.9 from the backtest panel.
+**Audit and board.** `uv run python scripts/recompute_round.py <round> --snapshots validator.sqlite --netuid <NETUID>` rebuilds a round's score-table hash from chain data plus the snapshot set. `uv run python scripts/board.py --store validator.sqlite --source "<where>"` exports the public board to `docs/board/` (consensus prune odds, the skill leaderboard, round hashes and a reliability chart), a static page for GitHub Pages. `uv run python scripts/manipulation_cost.py` prints the forced-prune cost numbers of MECHANISM.md 5.9 from the backtest panel; `scripts/manipulation_gain.py` checks the marginal gain bound against the engine, and `scripts/forcer.py` runs the simulator with a rational forcer, with admission off and on.
 
 **Testnet.** Wallets, funding, subnet creation, hyperparameters, registration, the registry-hash commitment and running miners and validators are in [docs/TESTNET.md](docs/TESTNET.md), with every `btcli` flag checked against bittensor 11.3.
 
@@ -258,7 +258,7 @@ src/forecast/
   store.py        validator SQLite cache, pinned to one registry hash
   sim/            fake chain, fake drand, worlds and attacker actors
 neurons/          miner.py and validator.py entry points
-scripts/          simulate.py, localnet_e2e.py, recompute_round.py, board.py, manipulation_cost.py
+scripts/          simulate.py, localnet_e2e.py, recompute_round.py, board.py, manipulation_cost.py, manipulation_gain.py, forcer.py
 registry/         v1.json (production), testnet.json and localnet.json
 tests/            378 unit, property and simulation tests, plus 4 live chain tests
 backtest/         data fetch, panels, models, REPORT.md and results/
@@ -273,7 +273,7 @@ Not done yet, stated plainly:
 
 - **Testnet netuid**, live evidence and the demo video.
 - **The validator no longer needs an archive** (it records its own snapshots from a lite node), but the reference miner's strategies still read history, so a miner on the public archive can hit its `budget_exhausted` limit.
-- **Forced prunes on mainnet.** At today's 0.0005 TAO burns the cost bound does not protect prune targets with real emission behind them, and fresh coldkeys evade the insider void (MECHANISM.md 5.9). Testnet is unaffected; mainnet needs a fresh-coldkey detection rule first.
+- **Forced prunes on mainnet.** Admission prices them out, but at today's 0.0005 TAO burns that leaves few prune instances once a host pays real emission: about a quarter (1 day) and a sixth (7 days) at 1 TAO/day, almost none at the median subnet (MECHANISM.md 5.9). It is a frontier with a plan: the mainnet registry starts at 1 TAO a day, admission tightens as host emission grows, and `backtest/admission.py` re-measures coverage from the burn data in `backtest/data`.
 - **Coverage.** Each prune slot is one UID. The shipped registries draw at most 160 probability slots and 8 quantile slots a round (a 495-byte payload in one 960-byte field), so prune instances are the UIDs nearest the prune line on the largest full subnets, not every UID on the network. Covering more means a larger field budget or splitting the payload across the 3 commitment fields the chain allows.
 - **A stronger reference miner.** The shipped model is a logistic regression on 12 features, the light version of the backtest's gradient boosting. It earns +0.22 in the replay; the backtest's gradient boosting suggests a dedicated miner can do much better.
 - **Planned, not built.** Preflight's next-epoch projection inside the baseline (MECHANISM.md 4.2); the `probation_1d` burn-in family (MECHANISM.md 2.2).

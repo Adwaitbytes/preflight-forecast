@@ -72,7 +72,7 @@ The commodity is already in users' hands. Prune Radar in Preflight ([/radar](htt
 - Prune forecasts cover the UIDs nearest the prune line on the 10 largest full subnets, up to 160 a round, not every UID.
 - Folding Preflight's next-epoch projection into the baseline, and a faster burn-in family, are planned, not built.
 - Testnet emission has no value, so the hackathon proves the mechanism works, not that the incentives hold at scale.
-- On mainnet a forced prune costs 0.0005 TAO on most large subnets, below the gain bound at any real host emission, and fresh coldkeys evade the insider void. The prune families need a fresh-coldkey detection rule before they carry mainnet emission (MECHANISM.md 5.9).
+- On mainnet a forced prune costs 0.0005 TAO on most large subnets, so an instance is admitted only if forcing it costs at least 3 times its marginal gain (checked against the scoring engine); a simulated forcer then loses money, but coverage shrinks with host emission: about a quarter of 1-day and a sixth of 7-day instances at 1 TAO a day, almost none at the median subnet's 11.26 TAO a day (MECHANISM.md 5.9). It is a frontier with a plan: the mainnet registry starts at 1 TAO a day, admission tightens as host emission grows, and `backtest/admission.py` re-measures coverage from the burn data in `backtest/data`.
 - About 2,000 API calls from one integration is a signal of use, not of revenue.
 
 ## The ask
