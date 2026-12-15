@@ -16,13 +16,13 @@
     .mk-seg .q { display: block; font-weight: 300; font-size: 104px; line-height: 1.05; letter-spacing: -0.045em; }
     .mk-seg .q .serif { font-size: 116px; }
 
-    #mk-site { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
-    #mk-site-cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
-    #mk-site-img { position: absolute; left: 0; top: -60px; width: 1920px; height: 1200px; }
-    #mk-bot { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
-    #mk-bot-img { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
-    #mk-band { position: absolute; left: 0; right: 0; top: 936px; height: 144px; background: #040407; box-shadow: 0 -1px 0 rgba(255,255,255,.08); }
-    #mk-band p { position: absolute; left: 144px; top: 44px; font-family: "Geist Mono", monospace; font-size: 34px; line-height: 56px; white-space: nowrap; }
+    .mk-shot { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #040407; }
+    .mk-cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+    .mk-cam img { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+    #mk-band { position: absolute; left: 0; right: 0; top: 880px; height: 200px; background: #040407; box-shadow: 0 -1px 0 rgba(255,255,255,.08); }
+    .mk-cap { position: absolute; left: 144px; top: 30px; font-size: 44px; line-height: 54px; letter-spacing: -0.02em; white-space: nowrap; }
+    .mk-cap .k { font-family: "Geist Mono", monospace; font-size: 30px; letter-spacing: 0.04em; color: #a9b8ff; margin-right: 22px; vertical-align: 4px; }
+    #mk-chips { position: absolute; left: 144px; top: 108px; font-family: "Geist Mono", monospace; font-size: 32px; line-height: 50px; white-space: nowrap; }
     #mk-band .c { display: inline-block; color: #fff; }
     #mk-band .d { display: inline-block; color: rgba(255,255,255,.4); margin: 0 18px; }
 
@@ -52,14 +52,15 @@
     <p id="mk-seg2" class="clip mk-seg" data-start="4.79" data-duration="1.5" data-track-index="2"><span class="k">STAKERS</span><span class="q">Which subnets <span class="serif">churn?</span></span></p>
     <p id="mk-seg3" class="clip mk-seg" data-start="6.23" data-duration="2.58" data-track-index="2"><span class="k">FUNDS AND INCUBATORS</span><span class="q">Diligence on <span class="serif">128+</span> subnets</span></p>
 
-    <div id="mk-site" class="clip" data-start="8.71" data-duration="7.64" data-track-index="3">
-      <div id="mk-site-cam"><img id="mk-site-img" src="assets/screens/landing.jpg" alt="" /></div>
-    </div>
-    <div id="mk-bot" class="clip" data-start="16.09" data-duration="2.37" data-track-index="4">
-      <img id="mk-bot-img" src="assets/screens/bot.png" alt="" />
-    </div>
-    <div id="mk-band" class="clip" data-start="8.71" data-duration="9.75" data-track-index="5">
-      <p><span class="c">site</span><span class="d">·</span><span class="c">/v1 API</span><span class="d">·</span><span class="c">MCP server</span><span class="d">·</span><span class="c">Telegram bot</span></p>
+    <!-- Prune Radar, captured live from preflight-lemon.vercel.app/radar and /radar/finney/19 at 1920x1080, DPR 2, on 16 Dec 2026 -->
+    <div id="mk-r1" class="clip mk-shot" data-start="8.71" data-duration="3.2" data-track-index="3"><div id="mk-r1-cam" class="mk-cam"><img src="assets/screens/radar-top.png" alt="" /></div></div>
+    <div id="mk-r2" class="clip mk-shot" data-start="11.6" data-duration="3.6" data-track-index="4"><div id="mk-r2-cam" class="mk-cam"><img src="assets/screens/radar-sn19-risk.png" alt="" /></div></div>
+    <div id="mk-r3" class="clip mk-shot" data-start="14.9" data-duration="3.56" data-track-index="5"><div id="mk-r3-cam" class="mk-cam"><img src="assets/screens/radar-calib.png" alt="" /></div></div>
+    <div id="mk-band" class="clip" data-start="8.71" data-duration="9.75" data-track-index="6">
+      <p id="mk-cap1" class="mk-cap"><span class="k">PRUNE RADAR</span>every UID's odds of losing its seat</p>
+      <p id="mk-cap2" class="mk-cap"><span class="k">SN19</span>within 7 days and 1 day, with the reasons</p>
+      <p id="mk-cap3" class="mk-cap"><span class="k">HELD OUT</span>7-day Brier skill +0.43 · AUC 0.926</p>
+      <p id="mk-chips"><span class="c">site</span><span class="d">·</span><span class="c">/v1 API</span><span class="d">·</span><span class="c">MCP server</span><span class="d">·</span><span class="c">Telegram bot</span></p>
     </div>
 
     <p id="mk-num" class="clip" data-start="18.25" data-duration="4.25" data-track-index="6"><span class="mute">about </span>2,000</p>
@@ -91,17 +92,29 @@
     tl.to(["#mk-seg3", "#mk-who"], blurOut, 8.52);
 
     // Whip into the real Preflight site, then push to its search box on "site"
-    tl.fromTo("#mk-site", { x: 1920, filter: "blur(14px)" }, { x: 0, filter: "blur(0px)", duration: 0.35, ease: "power3.out" }, 8.71);
-    tl.fromTo("#mk-site-cam", { scale: 1, x: 0, y: 0 }, { scale: 1.22, x: -0.22 * 960, y: -0.22 * 640, duration: 1.3, ease: "power2.inOut" }, 11.38);
-    tl.fromTo("#mk-band", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 10.3);
+    // Prune Radar, the forecast already in users' hands: whip in, push to the part that proves each line
+    const push = (x, y, w, h) => { const s = Math.min(2, 1920 / w, 880 / h); return { scale: s, x: (1920 - w * s) / 2 - x * s, y: (880 - h * s) / 2 - y * s }; };
+    const whip = (id, t) => tl.fromTo(id, { x: 1920, filter: "blur(14px)" }, { x: 0, filter: "blur(0px)", duration: 0.35, ease: "power3.out" }, t);
+    whip("#mk-r1", 8.71);
+    tl.fromTo("#mk-r1-cam", { scale: 1, x: 0, y: 0 }, { ...push(400, 130, 1120, 440), duration: 1.2, ease: "power2.inOut" }, 9.3);
+    whip("#mk-r2", 11.6);
+    tl.fromTo("#mk-r2-cam", { scale: 1, x: 0, y: 0 }, { ...push(410, 96, 730, 420), duration: 1.2, ease: "power2.inOut" }, 12.1);
+    whip("#mk-r3", 14.9);
+    tl.fromTo("#mk-r3-cam", { scale: 1, x: 0, y: 0 }, { ...push(400, 70, 1120, 600), duration: 1.2, ease: "power2.inOut" }, 15.4);
+    tl.fromTo("#mk-band", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 8.9);
+    tl.set(["#mk-cap2", "#mk-cap3"], { opacity: 0 }, 0);
+    tl.fromTo("#mk-cap1", blurIn, sharp, 9.0);
+    tl.to("#mk-cap1", blurOut, 11.55);
+    tl.fromTo("#mk-cap2", blurIn, sharp, 11.8);
+    tl.to("#mk-cap2", blurOut, 14.85);
+    tl.fromTo("#mk-cap3", blurIn, sharp, 15.1);
     const chips = "#mk-band .c";
     tl.set(chips, { opacity: 0.3 }, 0);
-    tl.to("#mk-band span:nth-child(1)", { opacity: 1, duration: 0.2 }, 12.18);
-    tl.to("#mk-band span:nth-child(3)", { opacity: 1, duration: 0.2 }, 13.36);
-    tl.to("#mk-band span:nth-child(5)", { opacity: 1, duration: 0.2 }, 14.42);
+    tl.to("#mk-chips span:nth-child(1)", { opacity: 1, duration: 0.2 }, 12.18);
+    tl.to("#mk-chips span:nth-child(3)", { opacity: 1, duration: 0.2 }, 13.36);
+    tl.to("#mk-chips span:nth-child(5)", { opacity: 1, duration: 0.2 }, 14.42);
     // "and a Telegram bot": whip to the real bot page
-    tl.fromTo("#mk-bot", { x: 1920, filter: "blur(14px)" }, { x: 0, filter: "blur(0px)", duration: 0.35, ease: "power3.out" }, 16.09);
-    tl.to("#mk-band span:nth-child(7)", { opacity: 1, duration: 0.2 }, 16.35);
+    tl.to("#mk-chips span:nth-child(7)", { opacity: 1, duration: 0.2 }, 16.35);
 
     // The demand that exists today
     tl.fromTo("#mk-num-src", blurIn, sharp, 18.46);

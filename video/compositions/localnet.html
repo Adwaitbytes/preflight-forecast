@@ -24,12 +24,20 @@
     #ln-facts { position: absolute; left: 100px; top: 938px; font-size: 32px; line-height: 44px; letter-spacing: -0.01em; white-space: nowrap; }
     #ln-facts .d { color: rgba(255,255,255,.35); margin: 0 14px; }
     #ln-facts .m { color: rgba(255,255,255,.62); }
+    #ln-tn-title { position: absolute; left: 96px; top: 150px; font-weight: 300; font-size: 120px; line-height: 1; letter-spacing: -0.045em; white-space: nowrap; }
+    #ln-tn-title .serif { font-size: 134px; }
+    #ln-tn { position: absolute; left: 96px; top: 360px; width: 1728px; padding: 30px 40px; border-radius: 20px; background: #111215; box-shadow: 0 0 0 1px rgba(255,255,255,.08); }
+    #ln-tn p { display: flex; gap: 40px; font-family: "Geist Mono", monospace; font-size: 34px; line-height: 80px; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,.06); }
+    #ln-tn p:last-child { border-bottom: 0; }
+    #ln-tn .k { width: 300px; flex: none; color: rgba(255,255,255,.55); }
+    #ln-tn .v { color: #fff; }
+    #ln-tn-note { position: absolute; left: 100px; top: 800px; font-size: 36px; line-height: 46px; letter-spacing: -0.01em; white-space: nowrap; color: rgba(255,255,255,.62); }
   </style>
   <!-- Every line below is copied from docs/LOCALNET_RUN.md ("Real output"), the run of 15 December 2026. -->
-  <div id="root" data-composition-id="localnet" data-width="1920" data-height="1080" data-duration="11">
-    <p id="ln-title" class="clip" data-start="0" data-duration="11" data-track-index="1">On a real <span class="serif">chain</span></p>
-    <p id="ln-cap" class="clip" data-start="0" data-duration="11" data-track-index="2">local subtensor chain, mainnet state replayed; testnet deployment next</p>
-    <div id="ln-win" data-hold class="clip" data-start="0" data-duration="11" data-track-index="3">
+  <div id="root" data-composition-id="localnet" data-width="1920" data-height="1080" data-duration="14.5">
+    <p id="ln-title" class="clip" data-start="0" data-duration="9.6" data-track-index="1">On a real <span class="serif">chain</span></p>
+    <p id="ln-cap" class="clip" data-start="0" data-duration="9.6" data-track-index="2">local subtensor chain, mainnet state replayed</p>
+    <div id="ln-win" class="clip" data-start="0" data-duration="9.6" data-track-index="3">
       <div id="ln-bar"><i></i><i></i><i></i><span>localnet · netuid 2 · 5 committed rounds</span></div>
       <div id="ln-body">
         <div id="ln-hl"></div>
@@ -47,7 +55,16 @@
         <p class="ln" id="ln-d">done in 31.1 min</p>
       </div>
     </div>
-    <p id="ln-facts" class="clip" data-start="0" data-duration="11" data-track-index="4">20 of 20 sealed payloads opened<span class="d">·</span>replayer rejected (S6) in all 5 rounds<span class="d">·</span><span class="m">weights by commit-reveal</span></p>
+    <p id="ln-facts" class="clip" data-start="0" data-duration="9.6" data-track-index="4">20 of 20 sealed payloads opened<span class="d">·</span>replayer rejected (S6) in all 5 rounds<span class="d">·</span><span class="m">weights by commit-reveal</span></p>
+    <!-- Testnet facts from README "Testnet deployment" (15 Dec 2026). No testnet scores are shown: none have resolved yet. -->
+    <p id="ln-tn-title" class="clip" data-start="9.3" data-duration="5.2" data-track-index="5">Live on testnet: <span class="serif">netuid 726</span></p>
+    <div id="ln-tn" data-hold class="clip" data-start="9.3" data-duration="5.2" data-track-index="6">
+      <p><span class="k">validator</span><span class="v">UID 1</span></p>
+      <p><span class="k">miners</span><span class="v">UID 2 reference model · UID 3 persistence · UID 4 copier · UID 5 lazy</span></p>
+      <p><span class="k">registry</span><span class="v">SHA-256 committed on chain by the owner hotkey</span></p>
+      <p><span class="k">round genesis</span><span class="v">block 8,669,099</span></p>
+    </div>
+    <p id="ln-tn-note" class="clip" data-start="9.3" data-duration="5.2" data-track-index="7">Scores are added as testnet rounds resolve</p>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
@@ -75,6 +92,12 @@
     tl.to(lines.slice(6), { opacity: 1, duration: 0.01, stagger: 0.45 }, 5.28);
     tl.to("#ln-v", { color: "#56d68a", duration: 0.3 }, 7.14);
     tl.fromTo("#ln-facts", blurIn, sharp, 6.39);
+    // "then testnet": the localnet run steps aside for the live testnet subnet
+    tl.to(["#ln-title", "#ln-cap", "#ln-win", "#ln-facts"], { opacity: 0, filter: "blur(8px)", duration: 0.25, ease: "power3.in" }, 9.3);
+    tl.fromTo("#ln-tn-title", blurIn, { ...sharp, duration: 0.3 }, 9.55);
+    tl.fromTo("#ln-tn", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.7, ease: "expo.out" }, 9.85);
+    tl.fromTo("#ln-tn p", { opacity: 0 }, { opacity: 1, duration: 0.2, stagger: 0.25 }, 10.05);
+    tl.fromTo("#ln-tn-note", blurIn, sharp, 11.1);
     window.__timelines["localnet"] = tl;
   </script>
 </template>
