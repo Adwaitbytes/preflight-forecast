@@ -117,19 +117,39 @@ class TargetFamily(ABC):
         question is drawn again in later rounds while its horizon is still open."""
         return 1
 
-    def gain_bound_tao(self, instances_in_window: int) -> float:
-        """Gain(k) <= repeats * W * E_round * (BETA / 4) * dS_max(k), the most extra
-        emission a miner could earn from forcing one outcome (section 5.9, defence 1)."""
+    def gain_bound_tao(self, instances_in_window: int, honest: float | None = None) -> float:
+        """The most extra emission a miner could earn from forcing one outcome (section
+        5.9, defence 1): repeats * W * E_round * slope * dS, where dS is the skill one
+        instance can add over `n` instances in the window.
+
+        With the family's `baseline_loss` set, dS is the marginal gain in skill over the
+        other miners from forcing a probability instance whose honest probability is q
+        (`honest`): the forcer's expected Brier loss falls by up to q(1 - q), and every
+        honest competitor's rises by up to (1 - q), so the gap moves by up to 1 - q^2 and
+        dS = omega * (1 - q^2) / (n * Lbar_b). scripts/manipulation_gain.py checks this
+        against the engine. A random scoring subset (`score_share`) does not lower it: an
+        instance is scored with probability m / N and then counts N / m times as much.
+        Otherwise the worst case dS = omega * min(2, max_loss_ratio / n)."""
         r = self.registry
         n = max(1, instances_in_window)
-        ds_max = r.omega(self.id) * min(2.0, self.spec.max_loss_ratio / n)
-        return self.repeats * r.window_rounds * r.e_round_tao * (r.beta / 4.0) * ds_max
+        if self.spec.baseline_loss is not None and self.kind is SlotKind.PROB:
+            q = 0.5 if honest is None else min(max(honest, 0.0), 1.0)
+            ds = r.omega(self.id) * (1.0 - q * q) / (n * self.spec.baseline_loss)
+        else:
+            ds = r.omega(self.id) * min(2.0, self.spec.max_loss_ratio / n)
+        return self.repeats * r.window_rounds * r.e_round_tao * r.slope * ds
+
+    def honest_probability(self, view: SourceView, instance: Instance, block: int) -> float | None:
+        """The public estimate of the outcome at `block`, for the marginal gain."""
+        del view, instance, block
+        return None
 
     def admit(self, view: SourceView, instance: Instance, open_block: int, instances_in_window: int) -> bool:
         """A3: C_manip >= KAPPA * Gain. An instance whose cost cannot be read is dropped."""
-        gain = self.gain_bound_tao(instances_in_window)
-        if gain == 0.0:
+        if self.registry.e_round_tao == 0.0:
             return True
+        honest = self.honest_probability(view, instance, open_block)
+        gain = self.gain_bound_tao(instances_in_window, honest)
         cost = self.manipulation_cost_tao(view, instance, open_block)
         return cost is not None and cost >= self.registry.kappa * gain
 

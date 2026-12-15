@@ -52,6 +52,10 @@ class FamilySpec(Model):
     # L_max / Lbar_b of section 5.9: the worst single-instance loss over the baseline's
     # typical loss. It sizes the manipulation bound; the backtest calibrates it.
     max_loss_ratio: PositiveFloat = 10.0
+    # prob families: the typical per-instance baseline loss Lbar_b (the backtest's
+    # base-rate Brier). With it, the manipulation bound is the marginal gain of forcing one
+    # outcome from the honest probability q, not the worst case L_max (section 5.9).
+    baseline_loss: PositiveFloat | None = None
 
     @property
     def kind(self) -> SlotKind:
@@ -89,6 +93,13 @@ class Registry(Model):
     # Miner emission per round on the host subnet, in TAO, for the manipulation bound of
     # section 5.9. Zero on testnet, where emission is worthless and the bound never binds.
     e_round_tao: NonNegativeFloat = 0.0
+    # How fast a miner's weight share moves with its skill: d(weight)/dS. A BETA softmax
+    # moves at most BETA / 4 (two miners tied), the default; scripts/manipulation_gain.py
+    # measures it against realistic fields.
+    gain_slope: PositiveFloat | None = None
+    # The share of each round's admitted instances of a family that is scored, chosen by
+    # the drand beacon at the resolve block, so nobody knows the subset while it can act.
+    score_share: Annotated[float, Field(gt=0.0, le=1.0)] = 1.0
     near_duplicate: NearDuplicate = NearDuplicate()
     families: Annotated[tuple[FamilySpec, ...], Field(min_length=1)]
 
@@ -128,6 +139,10 @@ class Registry(Model):
     @property
     def history_blocks(self) -> int:
         return round(self.history_days * 86_400 / self.block_seconds)
+
+    @property
+    def slope(self) -> float:
+        return self.gain_slope if self.gain_slope is not None else self.beta / 4.0
 
     def horizon_blocks(self, spec: FamilySpec) -> int:
         return round(spec.horizon_s / self.block_seconds)

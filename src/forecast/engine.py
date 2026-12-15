@@ -45,10 +45,11 @@ class InstanceRecord:
     b1: Slot
     truth: Truth | None = None  # None until resolved
     void: bool = False
+    scored: bool = True  # in the drand-drawn scoring subset (registry score_share)
 
     @property
     def scorable(self) -> bool:
-        return self.truth is not None and not self.void and self.b1 is not None
+        return self.truth is not None and not self.void and self.scored and self.b1 is not None
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,21 @@ class ScoreTable:
     @property
     def sha256(self) -> str:
         return hashlib.sha256(self.canonical()).hexdigest()
+
+
+def scoring_subset(
+    randomness: bytes, round_id: int, family_id: str, slots: Sequence[int], share: float
+) -> frozenset[int]:
+    """The ceil(share * N) slots of one round's family that are scored: those with the
+    smallest SHA-256 of the drand randomness, the round, the family and the slot. The
+    randomness is the beacon at the resolve block, unknown while the outcome can be moved."""
+    if share >= 1.0:
+        return frozenset(slots)
+    m = max(1, math.ceil(share * len(slots)))
+    ranked = sorted(
+        slots, key=lambda s: hashlib.sha256(randomness + f"{round_id}:{family_id}:{s}".encode()).digest()
+    )
+    return frozenset(ranked[:m])
 
 
 def loss(slot: Slot, truth: Truth, record: InstanceRecord, levels: Sequence[float]) -> float:

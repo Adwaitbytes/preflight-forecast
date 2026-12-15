@@ -27,13 +27,13 @@ from typing import Any
 
 from .admission import Opening, admit, open_commitment
 from .codec import SlotKind
-from .engine import InstanceRecord, Miner, ScoreTable, score
+from .engine import InstanceRecord, Miner, ScoreTable, score, scoring_subset
 from .host import HostChain
 from .registry import LoadedRegistry
-from .sealing import Timelock
+from .sealing import Beacon, Timelock, drand_round_at
 from .snapshots import Snapshotter, SourceBehind, StatePruned
 from .source import SourceView, block_at_or_before
-from .store import NewInstance, Store
+from .store import NewInstance, Pending, Store
 from .targets import TargetFamily, build_families, round_layout
 
 SPEC_VERSION = 1
@@ -255,32 +255,63 @@ class Validator:
 
     def resolve_ready(self, final_head: int | None = None) -> int:
         """Resolve every instance whose resolve block is final; `final_head` overrides the
-        source's, for a replay that has every block it will ever have."""
+        source's, for a replay that has every block it will ever have.
+
+        A round's instances of one family share their resolve block T and resolve
+        together. With `score_share` below 1, only a subset of them is scored, drawn from
+        the drand randomness of the first round at or after T's time: unknown to anyone
+        for the whole horizon, the same for every validator, and fetched again by a replay."""
         if final_head is None:
             final_head = self.source.head() - self.registry.finality_blocks
-        done = 0
+        groups: dict[tuple[int, str], list[Pending]] = {}
         for pending in self.store.unresolved():
+            groups.setdefault((pending.round_id, pending.family_id), []).append(pending)
+        done = 0
+        for (round_id, family_id), group in sorted(groups.items()):
+            first = group[0]
             # Insiders are everyone holding a host UID at a cutoff before T: the round
             # before the resolution round, so wait until it is filed.
-            insiders_through = max(pending.round_id, pending.resolution_round - 1)
-            if pending.resolve_block > final_head or not self.store.has_round(insiders_through):
+            insiders_through = max(round_id, first.resolution_round - 1)
+            if any(p.resolve_block > final_head for p in group) or not self.store.has_round(insiders_through):
                 continue
-            family = self.by_id.get(pending.family_id)
+            family = self.by_id.get(family_id)
             if family is None:
-                self.store.save_resolution(pending.round_id, pending.slot, None, True)
+                for pending in group:
+                    self.store.save_resolution(round_id, pending.slot, None, True)
                 continue
-            truth = family.resolve(self.source, pending.instance, pending.source_cutoff, pending.resolve_block)
-            void = truth is None or family.void_at_resolve(
-                self.source,
-                pending.instance,
-                pending.source_cutoff,
-                pending.resolve_block,
-                self.store.insider_coldkeys(pending.round_id, through=insiders_through),
-                since=pending.source_open if pending.source_open >= 0 else None,
-            )
-            self.store.save_resolution(pending.round_id, pending.slot, truth, void)
-            done += 1
+            scored = self.scored_slots(round_id, family_id, group)
+            if scored is None:
+                continue  # the beacon round is not out yet
+            insiders = self.store.insider_coldkeys(round_id, through=insiders_through)
+            for pending in group:
+                truth = family.resolve(self.source, pending.instance, pending.source_cutoff, pending.resolve_block)
+                void = truth is None or family.void_at_resolve(
+                    self.source,
+                    pending.instance,
+                    pending.source_cutoff,
+                    pending.resolve_block,
+                    insiders,
+                    since=pending.source_open if pending.source_open >= 0 else None,
+                )
+                self.store.save_resolution(round_id, pending.slot, truth, void, pending.slot in scored)
+                done += 1
         return done
+
+    def scored_slots(self, round_id: int, family_id: str, group: list[Pending]) -> frozenset[int] | None:
+        slots = [p.slot for p in group]
+        share = self.registry.score_share
+        if share >= 1.0:
+            return frozenset(slots)
+        if not isinstance(self.timelock, Beacon):
+            raise RuntimeError("score_share below 1 needs a timelock that serves drand randomness")
+        try:
+            drand_round = drand_round_at(self.source.timestamp(group[0].resolve_block))
+        except StatePruned:
+            return frozenset()  # T's time was never recorded: nothing of this group is scored
+        randomness = self.timelock.randomness(drand_round)
+        if randomness is None:
+            return None
+        return scoring_subset(randomness, round_id, family_id, slots, share)
 
     # --- 4. score ------------------------------------------------------------------------
 

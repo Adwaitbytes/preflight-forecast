@@ -7,7 +7,10 @@ validator either gets the same bytes or none.
 
 from __future__ import annotations
 
+import json
 import time
+import urllib.error
+import urllib.request
 
 from .sealing import (
     SealingError,
@@ -17,8 +20,34 @@ from .sealing import (
     timelock_envelope,
 )
 
+QUICKNET_CHAIN = "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971"
+RELAYS = ("https://api.drand.sh", "https://drand.cloudflare.com")
+
 
 class DrandTimelock:
+    def __init__(self) -> None:
+        self._randomness: dict[int, bytes] = {}
+
+    def randomness(self, round_id: int) -> bytes | None:
+        """The quicknet randomness of a published round, from the public relays; None
+        until it is published or while no relay answers (the caller waits)."""
+        if round_id in self._randomness:
+            return self._randomness[round_id]
+        if round_id > self.current_round():
+            return None
+        for relay in RELAYS:
+            url = f"{relay}/{QUICKNET_CHAIN}/public/{round_id}"
+            try:
+                with urllib.request.urlopen(url, timeout=10) as response:
+                    body = json.loads(response.read())
+            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
+                continue
+            if int(body.get("round", -1)) == round_id and isinstance(body.get("randomness"), str):
+                value = bytes.fromhex(body["randomness"])
+                self._randomness[round_id] = value
+                return value
+        return None
+
     def current_round(self) -> int:
         return drand_current_round(time.time())
 

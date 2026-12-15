@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS instances (
     truth TEXT,
     void INTEGER NOT NULL DEFAULT 0,
     resolved INTEGER NOT NULL DEFAULT 0,
+    scored INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (round_id, slot)
 );
 CREATE TABLE IF NOT EXISTS round_owners (
@@ -133,6 +134,10 @@ class Store:
     def __init__(self, path: Path | str) -> None:
         self.db = sqlite3.connect(str(path))
         self.db.executescript(SCHEMA)
+        columns = {str(r[1]) for r in self.db.execute("PRAGMA table_info(instances)")}
+        if "scored" not in columns:  # a store filed before scoring subsets
+            with self.db:
+                self.db.execute("ALTER TABLE instances ADD COLUMN scored INTEGER NOT NULL DEFAULT 1")
 
     def close(self) -> None:
         self.db.close()
@@ -308,11 +313,13 @@ class Store:
             for r in rows
         ]
 
-    def save_resolution(self, round_id: int, slot: int, truth: Truth | None, void: bool) -> None:
+    def save_resolution(
+        self, round_id: int, slot: int, truth: Truth | None, void: bool, scored: bool = True
+    ) -> None:
         with self.db:
             self.db.execute(
-                "UPDATE instances SET truth = ?, void = ?, resolved = 1 WHERE round_id = ? AND slot = ?",
-                (json.dumps(truth), int(void or truth is None), round_id, slot),
+                "UPDATE instances SET truth = ?, void = ?, scored = ?, resolved = 1 WHERE round_id = ? AND slot = ?",
+                (json.dumps(truth), int(void or truth is None), int(scored), round_id, slot),
             )
 
     def insider_coldkeys(self, round_id: int, through: int | None = None) -> frozenset[str]:
@@ -341,7 +348,7 @@ class Store:
     def records(self, since_round: int = 0) -> list[InstanceRecord]:
         rows = self.db.execute(
             "SELECT round_id, slot, family_id, key, kind, transform, resolution_round,"
-            " persistence, b1, truth, void, resolved FROM instances WHERE round_id >= ?"
+            " persistence, b1, truth, void, resolved, scored FROM instances WHERE round_id >= ?"
             " ORDER BY round_id, slot",
             (since_round,),
         )
@@ -358,6 +365,7 @@ class Store:
                 b1=slot_from_json(json.loads(r[8])) if r[8] is not None else None,
                 truth=_truth_from_json(json.loads(r[9])) if r[9] is not None else None,
                 void=bool(r[10]),
+                scored=bool(r[12]),
             )
             for r in rows
         ]

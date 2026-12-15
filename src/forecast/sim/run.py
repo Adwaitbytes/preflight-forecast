@@ -23,10 +23,11 @@ from ..registry import LoadedRegistry, Registry, load_registry, parse_registry
 from ..source import SourceView
 from ..store import Store
 from ..strategies import LagCopy, Persistence, Strategy, Trend
-from ..targets import build_families
+from ..targets import Instance, TargetFamily, build_families
 from ..validator import Validator, ValidatorConfig
 from .actors import Jitter, PointGuess
 from .fakes import BlockClock, FakeBeacon, FakeHost
+from .forcer import ForcedSource, Forcer, Ledger
 from .worlds import ClockedSource, PanelSource, ParquetSource, SyntheticSource, fake_hotkey
 
 HOST_NETUID = 999
@@ -59,6 +60,10 @@ class SimResult:
     replay_sha256: str | None
     weights_set: int
     notes: list[str] = field(default_factory=list[str])
+    earned_tao: dict[str, float] = field(default_factory=dict[str, float])
+    ledger: Ledger | None = None
+    admitted: int = 0
+    store: Store | None = None
 
     def labels(self) -> dict[str, str]:
         return {a.hotkey: a.name for a in self.actors}
@@ -68,11 +73,24 @@ def _quiet(_line: str) -> None:
     return None
 
 
-def sim_registry(base: Registry, genesis: int, history_days: float) -> LoadedRegistry:
+# Base-rate Brier of the prune label by horizon (backtest/REPORT.md): Lbar_b of the
+# marginal manipulation bound when admission is on.
+BASE_BRIER = {86_400: 0.0334, 604_800: 0.1313}
+
+
+def sim_registry(
+    base: Registry, genesis: int, history_days: float, e_round_tao: float | None = None
+) -> LoadedRegistry:
     """The testnet registry with a genesis inside the replayed data and a history that fits
-    in it. Re-serialised, so its hash is a real hash of real bytes."""
+    in it. Re-serialised, so its hash is a real hash of real bytes. With `e_round_tao`, the
+    cost-based admission of section 5.9 is on at that emission per round."""
     data = base.model_dump(mode="json")
     data.update(genesis_block=genesis, history_days=history_days, name=f"{base.name} (simulation)")
+    if e_round_tao is not None:
+        data["e_round_tao"] = e_round_tao
+        for spec in data["families"]:
+            if spec["family"] == "prune":
+                spec["baseline_loss"] = BASE_BRIER.get(spec["horizon_s"], 0.1313)
     return parse_registry(json.dumps(data, sort_keys=True, indent=2).encode())
 
 
@@ -117,8 +135,17 @@ def run(
     warmup_days: float = 12.0,
     max_rounds: int | None = None,
     no_skill: bool = False,
+    forcer: bool | None = None,
+    e_round_tao: float = 0.0,
+    admission: bool = False,
+    forcer_actor: str = "model",
     progress: Callable[[str], None] | None = None,
 ) -> SimResult:
+    """`forcer`: None runs the usual cast; True makes `forcer_actor` (the model miner or the
+    baseline-copying `persistence`) force the prunes it expects to profit from, paying the
+    burn; False runs the same miner honestly, for comparison.
+    `e_round_tao` prices each round's emission for the earnings ledger, and with
+    `admission` it also drives the section 5.9 admission rule."""
     say: Callable[[str], None] = progress or _quiet
     built = build_world(data_dir, synthetic, synthetic_days)
     world, lo, hi, source_name = built.view, built.first, built.last, built.name
@@ -127,7 +154,7 @@ def run(
     # early sees the same cached state as the validator at the cutoff, as it would on a
     # live chain, where the gap is a few minutes rather than a snapshot.
     genesis = lo + round(warmup_days * 7_200) + built.spacing // 2
-    loaded = sim_registry(base, genesis, history_days=warmup_days)
+    loaded = sim_registry(base, genesis, history_days=warmup_days, e_round_tao=e_round_tao if admission else None)
     registry = loaded.registry
     schedule = registry.schedule
     shortest = min(spec.horizon_s for spec in registry.enabled) / registry.block_seconds
@@ -139,7 +166,25 @@ def run(
 
     host = FakeHost(netuid=HOST_NETUID, clock=CLOCK, head_block=genesis)
     beacon = FakeBeacon(now=lambda: host.timestamp(host.head_block))
-    source = ClockedSource(world, now=lambda: host.head_block)
+    forced_world = ForcedSource(world)
+    source = ClockedSource(forced_world, now=lambda: host.head_block)
+    ledger = Ledger() if forcer is not None else None
+    # The forcer prices its gain with the marginal bound at the run's emission, whether or
+    # not the validator's admission rule is on.
+    pricing = {
+        f.id: f
+        for f in build_families(
+            sim_registry(base, genesis, history_days=warmup_days, e_round_tao=e_round_tao).registry,
+            frozenset({HOST_NETUID}),
+        )
+    }
+
+    def forcing_gain(family: TargetFamily, view: SourceView, instance: Instance, now: int) -> float:
+        priced = pricing[family.id]
+        per_round = family.spec.subnets * family.spec.per_subnet
+        return priced.gain_bound_tao(
+            registry.window_rounds * per_round, priced.honest_probability(view, instance, now)
+        )
 
     owner = Actor("owner", "subnet owner", fake_hotkey("owner"), fake_hotkey("owner-ck"), 0)
     validator_actor = Actor("validator", "validator", fake_hotkey("val"), fake_hotkey("val-ck"), 1)
@@ -171,6 +216,9 @@ def run(
 
     def strategy_for(actor: Actor) -> Strategy:
         match actor.name:
+            case name if ledger is not None and name == forcer_actor:
+                honest: Strategy = Trend() if name == "model" else Persistence()
+                return Forcer(honest, forced_world, registry, ledger, forcing_gain, force=bool(forcer))
             case "model" | "late":
                 return Trend()
             case "persistence" | "replayer":
@@ -249,6 +297,17 @@ def run(
     weights_set += final.weights_set
     table = validator.score(host.head_block)
 
+    # Each weight vector holds until the next one: WEIGHTS_EVERY_ROUNDS rounds of emission.
+    earned: dict[str, float] = {}
+    uid_to_name = {a.uid: a.name for a in actors}
+    for _, weights, _ in host.weights:
+        for uid, weight in weights.items():
+            name = uid_to_name.get(uid, str(uid))
+            earned[name] = earned.get(name, 0.0) + weight * e_round_tao * WEIGHTS_EVERY_ROUNDS
+    filed = validator.store.db.execute(
+        "SELECT COUNT(*) FROM instances i WHERE family_id IN (SELECT family_id FROM instances WHERE kind = 'prob')"
+    ).fetchone()[0]
+
     outcomes: dict[str, Counter[str]] = {}
     for round_id in range(1, last_round + 1):
         for hotkey, status in validator.store.commitment_summary(round_id).items():
@@ -272,4 +331,8 @@ def run(
         registry_check=registry_check,
         replay_sha256=replay_table.sha256 if replay_table is not None else None,
         weights_set=weights_set,
+        earned_tao=earned,
+        ledger=ledger,
+        admitted=int(filed),
+        store=validator.store,
     )

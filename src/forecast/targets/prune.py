@@ -16,11 +16,17 @@ before the cutoff.
 
 from __future__ import annotations
 
-from ..codec import Slot
+import math
+
+from ..codec import Prob, Slot
 from ..registry import FamilySpec, Registry
 from ..snapshots import grid_blocks
 from ..source import NeuronState, SourceView, SubnetNeurons, SubnetState, universe
 from .base import Instance, ProbabilityFamily, Truth, burn_tao, climatological_rate
+
+# Each burn registration multiplies the subnet's burn by this (the chain's
+# burn_increase_mult on the subnets the backtest read).
+BURN_INCREASE = 1.26
 
 
 def _full(state: SubnetState) -> bool:
@@ -177,6 +183,17 @@ class Prune(ProbabilityFamily):
         holder = None if state is None or instance.uid is None else state.holder(instance.uid)
         return holder is not None and holder.hotkey == instance.hotkey and holder.coldkey in insider_coldkeys
 
+    def honest_probability(self, view: SourceView, instance: Instance, block: int) -> float | None:
+        """B1 at the open: the trailing prune rate of the instance's rank."""
+        b1 = self.reference(view, instance, block)
+        return b1.p if isinstance(b1, Prob) else None
+
     def manipulation_cost_tao(self, view: SourceView, instance: Instance, block: int) -> float | None:
-        """On a full subnet one registration replaces the weakest non-immune UID."""
-        return burn_tao(view, instance.netuid, block)
+        """The cheapest way to force the UID at prune rank k out: k + 1 registrations, each
+        replacing the weakest non-immune UID (the attacker's own new UIDs are immune), each
+        raising the burn by `BURN_INCREASE`. UIDs leaving immunity can only add to it."""
+        burn = burn_tao(view, instance.netuid, block)
+        if burn is None:
+            return None
+        rank = instance.bucket or 0
+        return burn * math.fsum(BURN_INCREASE**i for i in range(rank + 1))

@@ -22,7 +22,7 @@ import math
 import secrets
 import struct
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ValidationError
 
@@ -265,6 +265,13 @@ def commitment_info(encrypted: bytes, reveal_round: int) -> dict[str, Any]:
             {"TimelockEncrypted": {"encrypted": "0x" + encrypted.hex(), "reveal_round": reveal_round}}
         ]
     }
+
+
+@runtime_checkable
+class Beacon(Protocol):
+    """drand's public randomness by round: None until the round is published."""
+
+    def randomness(self, round_id: int) -> bytes | None: ...
 
 
 class Timelock(Protocol):

@@ -69,6 +69,11 @@ class FakeBeacon:
         self._sealed[ciphertext] = (plaintext, reveal_round)
         return ciphertext
 
+    def randomness(self, round_id: int) -> bytes | None:
+        if round_id > self.current_round():
+            return None
+        return hashlib.sha256(b"fake-drand" + struct.pack("<Q", round_id)).digest()
+
     def open(self, encrypted: bytes, reveal_round: int) -> bytes:
         if reveal_round > self.current_round():
             raise TimelockNotReady(f"round {reveal_round} is not published yet")
