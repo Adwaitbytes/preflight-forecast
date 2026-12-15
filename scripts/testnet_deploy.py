@@ -56,7 +56,7 @@ MINERS: dict[str, tuple[str, list[str]]] = {
     "lazy": ("pf-lazy", ["--strategy", "lazy"]),
 }
 BUDGET_TAO = 2.5
-MAX_LOCK_TAO = 1.2
+MAX_LOCK_TAO = 1.5
 MINER_FUND_TAO = 0.15
 MAX_BURN_TAO = 0.12
 VALIDATOR_STAKE_TAO = 0.1
@@ -158,15 +158,44 @@ def burn_tao(client: Any, netuid: int) -> float:
     return int(getattr(value, "rao", value)) / RAO
 
 
-def wait_for_network_slot(client: Any) -> None:
-    """Testnet allows one subnet registration per NetworkRateLimit blocks, network wide."""
+def next_network_slot(client: Any) -> int:
+    """The first block a new subnet registration can land in, network wide."""
     st = bt.storage.SubtensorModule
     limit = int(client.query(st.NetworkRateLimit))
     last = max(int(v) for _, v in client.query_map(st.NetworkRegisteredAt))
-    ready = last + limit + 1
-    while (head := int(client.block)) < ready:
-        say(f"network registration rate limit: block {head}, next slot at {ready} (about {(ready - head) * 12 // 60} min)")
-        time.sleep(min(300, max(12, (ready - head) * 12)))
+    return last + limit + 1
+
+
+def register_subnet_when_free(client: Any, owner: Any, budget: Budget) -> float:
+    """Slots are raced: another team took block 8,662,190, the first eligible one, while we
+    waited for that block to arrive. So submit while the head is one block short of the
+    slot, retry every block on a rate-limit refusal, and move on to the next slot if
+    someone else takes this one. The lock cost jumps after each registration and decays,
+    so it is checked at the slot, not hours before it. Returns the lock paid."""
+    for _ in range(6):
+        ready = next_network_slot(client)
+        while (head := int(client.block)) < ready - 1:
+            say(f"network registration rate limit: block {head}, next slot at {ready} (about {(ready - head) * 12 // 60} min)")
+            time.sleep(min(300, max(3, (ready - 1 - head) * 12 - 6)))
+        lock = float(client.subnets.subnet_registration_cost().tao)
+        say(f"subnet lock cost at the slot {lock:.4f} tTAO")
+        if lock > MAX_LOCK_TAO:
+            say(f"the lock cost is over {MAX_LOCK_TAO}; skipping this slot")
+            time.sleep(60)
+            continue
+        budget.allow("subnet creation", lock + 0.01)
+        while next_network_slot(client) == ready and int(client.block) <= ready + 3:
+            result = client.execute(bt.RegisterSubnet(hotkey_ss58=owner.hotkey.ss58_address), owner)
+            if result.success:
+                say(f"register subnet: ok near block {client.block}")
+                return lock
+            message = str(result.message or result.error)
+            if "rate limit" not in message.lower():
+                raise DeployError(f"register subnet failed: {message}")
+            say(f"block {client.block}: slot not open yet, retrying")
+            time.sleep(4)
+        say("another registration took the slot; waiting for the next one")
+    raise DeployError("could not win a subnet registration slot in 6 tries")
 
 
 def uid_of(client: Any, netuid: int, hotkey: str) -> int | None:
@@ -184,13 +213,7 @@ def deploy() -> None:
 
     # 1. The subnet.
     if "netuid" not in state:
-        lock = float(client.subnets.subnet_registration_cost().tao)
-        say(f"subnet lock cost now {lock:.4f} tTAO")
-        if lock > MAX_LOCK_TAO:
-            raise DeployError(f"the lock cost {lock:.4f} is over {MAX_LOCK_TAO}; stopping")
-        budget.allow("subnet creation", lock + 0.01)
-        wait_for_network_slot(client)
-        ok("register subnet", client.execute(bt.RegisterSubnet(hotkey_ss58=owner.hotkey.ss58_address), owner))
+        lock = register_subnet_when_free(client, owner, budget)
         owned = client.query_map(bt.storage.SubtensorModule.SubnetOwnerHotkey)
         mine = [int(n) for n, hk in owned if str(hk) == owner.hotkey.ss58_address]
         if not mine:
