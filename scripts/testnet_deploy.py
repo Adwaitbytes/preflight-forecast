@@ -239,10 +239,16 @@ def deploy() -> None:
         result = client.submit_call(call, owner)
         say(f"weights_version 1: {'ok' if result.success else result.message}")
 
-    burn = burn_tao(client, netuid)
+    def affordable_burn() -> float:
+        """A new subnet opens at a burn near 1 tTAO that falls about 1% a block while nobody
+        registers (measured on netuid 726), and each registration lifts it again. So wait
+        for it to come under the cap rather than paying the opening price."""
+        return wait_until(
+            lambda: (b := burn_tao(client, netuid)) <= MAX_BURN_TAO and b,
+            f"the burn on netuid {netuid} to fall under {MAX_BURN_TAO} tTAO", timeout_s=4 * 3600, every_s=60)
+
+    burn = affordable_burn()
     say(f"registration burn on netuid {netuid}: {burn:.6f} tTAO")
-    if burn > MAX_BURN_TAO:
-        raise DeployError(f"the burn {burn:.4f} is over {MAX_BURN_TAO}; stopping")
 
     # 3. The validator.
     if uid_of(client, netuid, funder.hotkey.ss58_address) is None:
@@ -256,6 +262,7 @@ def deploy() -> None:
         hotkey = miner.hotkey.ss58_address
         if uid_of(client, netuid, hotkey) is not None:
             continue
+        burn = affordable_burn()
         balance = free_tao(client, miner.coldkeypub.ss58_address)
         need = min(MINER_FUND_TAO, burn + 0.03)
         if balance < need:
