@@ -57,8 +57,8 @@ MINERS: dict[str, tuple[str, list[str]]] = {
 }
 BUDGET_TAO = 2.5
 MAX_LOCK_TAO = 1.5
-MINER_FUND_TAO = 0.15
-MAX_BURN_TAO = 0.12
+MINER_FUND_TAO = 0.25
+MAX_BURN_TAO = 0.2
 VALIDATOR_STAKE_TAO = 0.1
 GENESIS_LEAD = 30  # blocks between publishing the registry and round 0
 MINER_LEAD_BLOCKS = 150  # 30 min before the cutoff: the first build reads days of archive history
