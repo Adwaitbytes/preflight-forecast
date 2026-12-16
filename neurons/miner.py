@@ -166,8 +166,9 @@ def main() -> int:
             log.info("dry run: waiting for the next round's open")
             time.sleep(args.poll_seconds)
         return 0
-    # A step that builds and commits takes a minute or two; the lead window allows ~30.
+    # The miner beats after every slot it forecasts and every stage it prepares.
     watchdog = cli.Watchdog(args.stall_minutes * 60)
+    miner.progress = watchdog.beat
     watchdog.start()
     while True:
         watchdog.beat()

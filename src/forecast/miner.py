@@ -174,8 +174,11 @@ class Miner:
         families: list[TargetFamily] | None = None,
         snapshotter: Snapshotter | None = None,
         clock: Callable[[], float] = time.monotonic,
+        progress: Callable[[], None] = lambda: None,
     ) -> None:
         self.config = config
+        # Called after each slot and each preparation stage: a watchdog's heartbeat.
+        self.progress = progress
         self.host = host
         self.source = source
         self.timelock = timelock
@@ -201,6 +204,7 @@ class Miner:
                 self.snapshotter.step(backfill=self.due(head) is None)
             except Exception as error:  # a lite node read failed: the next poll records it
                 log.warning("snapshot recording failed, retrying next poll: %s: %s", type(error).__name__, error)
+            self.progress()
         round_id = self.schedule.round_for_block(head)
         if round_id is None or round_id in self._opens:
             return
@@ -277,7 +281,10 @@ class Miner:
                 layout = round_layout(self.families, self.source, source_open)
         source_now = self._source_now(head_time)
         baseline_only = near_open and self.config.fill_gaps
-        forecasts = [self._forecast(item, source_now, deadline, baseline_only=baseline_only) for item in layout]
+        forecasts: list[tuple[Slot, str]] = []
+        for item in layout:
+            forecasts.append(self._forecast(item, source_now, deadline, baseline_only=baseline_only))
+            self.progress()
         slots = tuple(slot for slot, _ in forecasts)
         origins = tuple(origin for _, origin in forecasts)
         bind = codec.bind_tag(self.public_key, self.config.netuid, round_id, self.config.loaded.sha256)
