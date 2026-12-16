@@ -13,6 +13,14 @@ when all three fail; every fallback is counted and logged. With a `Snapshotter` 
 records the source state its features will read later, so a lite node is enough
 (snapshots.py), and it maps each round's open to a source block as soon as the open
 passes, while that block is still inside the lite node's window.
+
+A dropped connection or a sleeping host can miss that moment. The instance set is the
+validators', drawn from state at the exact open block, so the miner keeps asking for that
+block (the live node usually still holds it, snapshots.py `reach`) at every poll until
+`LAST_CHANCE_BLOCKS` before the cutoff. Only then does it settle for the nearest recorded
+state at most `OPEN_TOLERANCE_BLOCKS` before the open, draw the set from it with the same
+rule, and commit the public baseline B1 in every slot: the set rarely changes within a few
+minutes, and if it did, B1 on a shifted slot costs less than a missed round.
 """
 
 from __future__ import annotations
@@ -30,7 +38,15 @@ from .codec import Payload, Slot, SlotKind
 from .host import HostChain
 from .registry import LoadedRegistry
 from .sealing import MAX_TIMELOCK_BYTES, Timelock, commitment_info, drand_round_at
-from .snapshots import SnapshotSource, Snapshotter, SourceBehind, StatePruned, grid_blocks
+from .snapshots import (
+    NO_NETUID,
+    SUBNETS,
+    SnapshotSource,
+    Snapshotter,
+    SourceBehind,
+    StatePruned,
+    grid_blocks,
+)
 from .source import SourceView, block_at_or_before
 from .strategies import Strategy
 from .targets import Instance, Slotted, TargetFamily, build_families, round_layout
@@ -40,6 +56,11 @@ from .targets.base import SNAPSHOT_GRID
 MIN_COMMIT_SPACE = 100
 # Seconds of the time left before the cutoff kept for sealing and submitting.
 SUBMIT_MARGIN_S = 30.0
+# A round whose open state is still unreadable this many blocks (plus the safety blocks)
+# before its cutoff is built from the nearest recorded state instead.
+LAST_CHANCE_BLOCKS = 10
+# How far before the open that nearest recorded state may be: under ten minutes of chain.
+OPEN_TOLERANCE_BLOCKS = 50
 
 # Where a slot's forecast came from.
 STRATEGY = "strategy"
@@ -76,6 +97,8 @@ class Built:
     reveal_round: int
     info: dict[str, Any]
     origins: tuple[str, ...] = ()
+    # Drawn from recorded state near the open rather than at it: B1 in every slot.
+    approximate: bool = False
 
     def counts(self) -> dict[str, int]:
         """Slots per origin: strategy, baseline, warm-up, abstain."""
@@ -89,6 +112,7 @@ class Built:
         lines = [
             f"round {self.round_id}: {len(self.layout)} slots ({counts}), plaintext {len(self.plaintext)} B,"
             f" sealed {len(self.encrypted)} B, opens at drand round {self.reveal_round}"
+            + (", layout from state near the open" if self.approximate else "")
         ]
         origins = self.origins or (STRATEGY,) * len(self.slots)
         for item, slot, origin in zip(self.layout, self.slots, origins, strict=True):
@@ -190,7 +214,7 @@ class Miner:
         if round_id not in self._opens:
             source_open = block_at_or_before(self.source, self.host.timestamp(self.schedule.open(round_id)))
             with self._exact():
-                if self.source.subnets(source_open) is None:
+                if not self.source.subnets(source_open):
                     # An empty instance set would not match the validators' layout.
                     raise StatePruned(f"no source state recorded at the open, block {source_open}")
                 round_layout(self.families, self.source, source_open)  # records the instance set
@@ -201,6 +225,35 @@ class Miner:
     def _exact(self) -> AbstractContextManager[None]:
         return self.source.exact() if isinstance(self.source, SnapshotSource) else nullcontext()
 
+    def _near_open_layout(self, round_id: int) -> list[Slotted]:
+        """The instance set drawn by the validators' rule from the newest recorded state at
+        most `OPEN_TOLERANCE_BLOCKS` before the open. Raises `StatePruned` when there is none."""
+        source = self.source
+        if not isinstance(source, SnapshotSource):
+            raise StatePruned("no snapshot set to find state near the open in")
+        open_time = self.host.timestamp(self.schedule.open(round_id))
+        try:
+            estimate = block_at_or_before(source, open_time)
+        except StatePruned:
+            # No block time recorded that far back: count back from the head at the block
+            # time. The tolerance absorbs the drift of a few hours of block times.
+            head = source.head()
+            estimate = head - math.ceil((source.timestamp(head) - open_time) / self.registry.block_seconds)
+        near = source.snapshots.get_at_or_before(SUBNETS, NO_NETUID, estimate, estimate - OPEN_TOLERANCE_BLOCKS)
+        if near is None:
+            raise StatePruned(
+                f"no source state recorded within {OPEN_TOLERANCE_BLOCKS} blocks before the open, block {estimate}"
+            )
+        with source.within(OPEN_TOLERANCE_BLOCKS):
+            layout = round_layout(self.families, source, near[0])
+        if not layout:
+            raise StatePruned(f"the state recorded at block {near[0]} draws no instances")
+        log.warning(
+            "round %d: open state at block %d unreadable; instance set drawn from recorded block %d instead",
+            round_id, estimate, near[0],
+        )
+        return layout
+
     def _source_now(self, head_time: float) -> int:
         try:
             return block_at_or_before(self.source, head_time)
@@ -208,16 +261,22 @@ class Miner:
             # The source's finalized head trails the host head by a few blocks: use it.
             return self.source.head()
 
-    def build(self, round_id: int, head: int, *, deadline: float = math.inf) -> Built:
+    def build(self, round_id: int, head: int, *, deadline: float = math.inf, near_open: bool = False) -> Built:
         """Forecast, pack and seal round `round_id` from what is known at host block `head`.
-        Slots still to compute at `deadline` (a `clock` reading) skip the strategy."""
+        Slots still to compute at `deadline` (a `clock` reading) skip the strategy. With
+        `near_open` the instance set comes from recorded state near the open and every
+        slot of a gap-filling miner carries B1."""
         cutoff = self.schedule.cutoff(round_id)
         head_time = self.host.timestamp(head)
-        source_open = self._source_open(round_id)
+        if near_open:
+            layout = self._near_open_layout(round_id)
+        else:
+            source_open = self._source_open(round_id)
+            with self._exact():
+                layout = round_layout(self.families, self.source, source_open)
         source_now = self._source_now(head_time)
-        with self._exact():
-            layout = round_layout(self.families, self.source, source_open)
-        forecasts = [self._forecast(item, source_now, deadline) for item in layout]
+        baseline_only = near_open and self.config.fill_gaps
+        forecasts = [self._forecast(item, source_now, deadline, baseline_only=baseline_only) for item in layout]
         slots = tuple(slot for slot, _ in forecasts)
         origins = tuple(origin for _, origin in forecasts)
         bind = codec.bind_tag(self.public_key, self.config.netuid, round_id, self.config.loaded.sha256)
@@ -241,24 +300,27 @@ class Miner:
             reveal_round=reveal_round,
             info=commitment_info(encrypted, reveal_round),
             origins=origins,
+            approximate=near_open,
         )
 
-    def _forecast(self, item: Slotted, now: int, deadline: float) -> tuple[Slot, str]:
+    def _strategy_slot(self, item: Slotted, now: int, deadline: float) -> Slot:
+        if self.clock() >= deadline:
+            log.warning("%s: build time is up, skipping the strategy", item.instance.key)
+            return None
+        try:
+            return self.strategy.forecast(item.family, self.source, item.instance, now)
+        except Exception as error:  # the round must still commit: this slot falls back
+            log.warning("%s: strategy failed (%s: %s)", item.instance.key, type(error).__name__, error)
+            return None
+
+    def _forecast(self, item: Slotted, now: int, deadline: float, *, baseline_only: bool = False) -> tuple[Slot, str]:
         """The slot and where it came from. Any failure of the strategy (a source read
         refused, history missing) falls through to the baseline and then the warm-up."""
         family, instance = item.family, item.instance
-        if self.clock() < deadline:
-            try:
-                slot = self.strategy.forecast(family, self.source, instance, now)
-            except Exception as error:  # the round must still commit: this slot falls back
-                log.warning("%s: strategy failed (%s: %s)", instance.key, type(error).__name__, error)
-            else:
-                if slot is not None:
-                    return slot, STRATEGY
-                if not self.config.fill_gaps:
-                    return None, ABSTAIN
-        else:
-            log.warning("%s: build time is up, skipping the strategy", instance.key)
+        if not baseline_only:
+            slot = self._strategy_slot(item, now, deadline)
+            if slot is not None:
+                return slot, STRATEGY
         if not self.config.fill_gaps:
             return None, ABSTAIN
         fallbacks: tuple[tuple[str, Callable[[SourceView, Instance, int], Slot]], ...] = (
@@ -289,6 +351,28 @@ class Miner:
             return None
         return round_id
 
+    def _build_near_open(self, round_id: int, head: int, deadline: float, why: StatePruned) -> Built | None:
+        """The exact open is unreadable. Before the last chance, wait for the next poll to
+        ask again; at it, build on the nearest recorded state rather than skip the round."""
+        left = self.schedule.cutoff(round_id) - head
+        last_chance = self.config.safety_blocks + LAST_CHANCE_BLOCKS
+        if left > last_chance:
+            log.warning(
+                "round %d: open state not readable yet (%s); asking again each poll until %d blocks before the cutoff",
+                round_id, why, last_chance,
+            )
+            return None
+        try:
+            return self.build(round_id, head, deadline=deadline, near_open=True)
+        except StatePruned as error:
+            log.error(
+                "round %d: the open was never recorded and is unreadable (%s), and %s; skipping this round",
+                round_id, why, error,
+            )
+        except Exception:  # nothing left to try before the cutoff
+            log.exception("round %d: could not build a payload near the open; skipping this round", round_id)
+        return None
+
     def _has_space(self, size: int) -> bool:
         used = self.host.used_space(self.config.netuid, self.config.hotkey)
         cap = self.host.max_space()
@@ -318,14 +402,9 @@ class Miner:
             log.info("round %d: waiting for the source chain to reach the open: %s", round_id, error)
             return None
         except StatePruned as error:
-            # Started too late in this round on a lite node: its instance set was fixed at a
-            # source block this miner never saw. The next round's open is recorded as it passes.
-            log.error(
-                "round %d: its open is out of the source window and was never recorded (%s);"
-                " committing from round %d (--seed-snapshots or --source archive cover this one)",
-                round_id, error, round_id + 1,
-            )
-            return None
+            built = self._build_near_open(round_id, head, deadline, error)
+            if built is None:
+                return None
         except Exception:  # retried at the next poll while the round is still open
             log.exception("round %d: could not build a payload; retrying next poll", round_id)
             return None

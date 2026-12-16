@@ -40,8 +40,14 @@ from forecast.host import BittensorHost, HostChain
 from forecast.miner import Miner, MinerConfig, miner_snapshotter
 from forecast.registry import LoadedRegistry
 from forecast.sim.actors import PointGuess
-from forecast.snapshots import DEFAULT_WINDOW, SnapshotSet, SnapshotSource, Snapshotter
-from forecast.source import ChainSource, SourceView
+from forecast.snapshots import (
+    DEFAULT_REACH,
+    DEFAULT_WINDOW,
+    SnapshotSet,
+    SnapshotSource,
+    Snapshotter,
+)
+from forecast.source import ChainSource, SourceView, connection_lost
 from forecast.strategies import STRATEGIES, LagCopy, Strategy, build_strategy
 from forecast.targets import TargetFamily, build_families
 from forecast.targets.base import SNAPSHOT_GRID
@@ -76,6 +82,13 @@ def main() -> int:
         type=int,
         default=DEFAULT_WINDOW,
         help="blocks behind the source head a lite node still serves state for",
+    )
+    parser.add_argument(
+        "--state-reach",
+        type=int,
+        default=DEFAULT_REACH,
+        help="blocks behind the source head an exact read the snapshots lack may still ask the node for"
+        " (a dropped connection or a sleeping host misses state; most public nodes keep it far longer)",
     )
     parser.add_argument(
         "--snapshot-tolerance",
@@ -150,8 +163,10 @@ def main() -> int:
     while True:
         try:
             miner.step()
-        except (ConnectionError, TimeoutError, OSError) as error:
-            log.warning("chain unreachable, retrying: %s", error)
+        except Exception as error:
+            if not connection_lost(error):
+                raise
+            log.warning("chain unreachable, retrying: %s: %s", type(error).__name__, error)
         time.sleep(args.poll_seconds)
 
 
@@ -186,7 +201,12 @@ def source_view(
         "; archive for blocks still missing" if archive is not None else "",
     )
     source = SnapshotSource(
-        lite, snapshots, window=args.state_window, tolerance=args.snapshot_tolerance, archive=archive
+        lite,
+        snapshots,
+        window=args.state_window,
+        tolerance=args.snapshot_tolerance,
+        reach=args.state_reach,
+        archive=archive,
     )
     return source, miner_snapshotter(source, families)
 

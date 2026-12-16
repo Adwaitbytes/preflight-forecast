@@ -22,17 +22,19 @@ from __future__ import annotations
 
 import json
 import logging
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from .admission import Opening, admit, open_commitment
 from .codec import SlotKind
 from .engine import InstanceRecord, Miner, ScoreTable, score, scoring_subset
-from .host import HostChain
+from .host import HostChain, Submitted
 from .registry import LoadedRegistry
 from .sealing import Beacon, Timelock, drand_round_at
 from .snapshots import Snapshotter, SourceBehind, StatePruned
-from .source import SourceView, block_at_or_before
+from .source import SourceView, block_at_or_before, connection_lost
 from .store import NewInstance, Pending, Store
 from .targets import TargetFamily, build_families, round_layout
 
@@ -40,6 +42,9 @@ SPEC_VERSION = 1
 # An undecryptable payload is retried across this many steps before it counts as a
 # failed reveal: a drand relay outage must not zero a miner on one validator only.
 MAX_OPEN_ATTEMPTS = 3
+# Seconds to wait before each retry of a weight set the connection dropped. Short enough
+# that the step finishes well inside one round.
+WEIGHTS_RETRY_S: tuple[float, ...] = (15.0, 45.0, 90.0)
 
 log = logging.getLogger("forecast.validator")
 
@@ -54,6 +59,10 @@ class ValidatorConfig:
     commit_score_hash: bool = True
     # How far back a fresh store starts filing rounds, beyond the window and horizons.
     backfill_rounds: int | None = None
+    # The validator's hotkey: after a dropped weight set, its LastUpdate says whether the
+    # extrinsic landed anyway. Without it a failed set is retried blind.
+    hotkey: str | None = None
+    weights_retry_s: Sequence[float] = WEIGHTS_RETRY_S
 
 
 @dataclass
@@ -80,8 +89,10 @@ class Validator:
         wallet: Any | None = None,
         families: list[TargetFamily] | None = None,
         snapshotter: Snapshotter | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.config = config
+        self.sleep = sleep
         self.host = host
         self.source = source
         self.timelock = timelock
@@ -93,6 +104,9 @@ class Validator:
         self.by_id = {f.id: f for f in self.families}
         self.snapshotter = snapshotter
         self._opens_recorded: set[int] = set()
+        # Head of a weight set that failed without saying whether it landed: the next
+        # set first asks the chain, rather than send the same weights twice.
+        self._unconfirmed_weights: int | None = None
         store.check_meta("registry_sha256", config.loaded.hex)
         store.check_meta("netuid", str(config.netuid))
 
@@ -352,13 +366,63 @@ class Validator:
         if self.wallet is None:
             raise RuntimeError("a wallet is needed to set weights; use --dry-run without one")
         mode = "commit-reveal" if self.host.commit_reveal_enabled(self.config.netuid) else "plain"
-        result = self.host.set_weights(self.config.netuid, uids, values, self.config.version_key, self.wallet)
+        result = self._set_weights(head, uids, values)
         self.store.log_weights(head, table.sha256, table.weights, submitted=result.success)
         if result.success:
             log.info("weights set (%s) for %d uids: %s", mode, len(uids), result.message)
         else:
             log.error("setting weights failed: %s", result.message)
         return result.success
+
+    def _set_weights(self, head: int, uids: list[int], values: list[float]) -> Submitted:
+        """Set weights, retrying after a dropped connection. Before each retry the chain is
+        asked whether the last attempt landed anyway (LastUpdate at or after `head`), so a
+        set is never sent twice: a second one would trip the rate limit at best."""
+        if self._unconfirmed_weights is not None and self._weights_landed(self._unconfirmed_weights):
+            self._unconfirmed_weights = None
+            return Submitted(True, "an earlier set that reported a dropped connection landed on chain")
+        result = self._send_weights(head, uids, values)
+        self._unconfirmed_weights = None if result.success or not _retryable(result.message) else head
+        return result
+
+    def _send_weights(self, head: int, uids: list[int], values: list[float]) -> Submitted:
+        netuid = self.config.netuid
+        attempts = [0.0, *self.config.weights_retry_s]
+        result = Submitted(False, "not attempted")
+        for attempt, wait in enumerate(attempts):
+            if attempt:
+                log.warning(
+                    "setting weights failed (%s); retry %d of %d in %.0f s",
+                    result.message, attempt, len(attempts) - 1, wait,
+                )
+                self.sleep(wait)
+                if self._weights_landed(head):
+                    return Submitted(True, f"landed on chain despite: {result.message}")
+            try:
+                result = self.host.set_weights(netuid, uids, values, self.config.version_key, self.wallet)
+            except Exception as error:
+                if not connection_lost(error):
+                    raise
+                result = Submitted(False, f"{type(error).__name__}: {error}")
+            if result.success:
+                return result
+            if not _retryable(result.message):
+                return result
+        if self._weights_landed(head):
+            return Submitted(True, f"landed on chain despite: {result.message}")
+        return result
+
+    def _weights_landed(self, head: int) -> bool:
+        if self.config.hotkey is None:
+            return False
+        try:
+            last = self.host.last_update(self.config.netuid, self.config.hotkey)
+        except Exception as error:
+            if not connection_lost(error):
+                raise
+            log.warning("could not check whether the weights landed: %s", error)
+            return False
+        return last is not None and last >= head
 
     # --- 6. audit ------------------------------------------------------------------------
 
@@ -436,6 +500,15 @@ class Validator:
 
 
 ROUND_TAG = b"pf-round:"
+
+# What a weight set that failed for want of a connection says, rather than a chain refusal
+# (rate limit, no permit) that repeats however often it is sent.
+_CONNECTION_MESSAGES = ("connection", "timed out", "timeout", "subscription", "websocket", "unreachable")
+
+
+def _retryable(message: str) -> bool:
+    lowered = message.lower()
+    return any(word in lowered for word in _CONNECTION_MESSAGES)
 
 
 def round_commitment(round_id: int, sha256: str) -> dict[str, Any]:

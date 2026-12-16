@@ -116,6 +116,19 @@ def universe(
     return [s.netuid for s in ranked[:size]]
 
 
+# The SDK's transport errors, by name: importing bittensor takes seconds, and its
+# RpcConnectionError does not derive from the builtin ConnectionError.
+_SDK_CONNECTION_ERRORS = frozenset({"RpcConnectionError", "RpcPolicyError", "ConnectionNotReady"})
+
+
+def connection_lost(error: BaseException) -> bool:
+    """Whether `error` says the endpoint was unreachable, rather than that it has no data:
+    the read is worth repeating later, and its absence must not be recorded as an answer."""
+    if isinstance(error, ConnectionError | TimeoutError | OSError):
+        return True
+    return any(cls.__name__ in _SDK_CONNECTION_ERRORS for cls in type(error).__mro__)
+
+
 def block_at_or_before(view: SourceView, timestamp: float) -> int:
     """The last block whose timestamp is at most `timestamp`: the information cutoff of a
     host moment on the source chain. On a single chain it maps a block to itself."""

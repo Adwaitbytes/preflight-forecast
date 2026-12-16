@@ -21,7 +21,8 @@ from pathlib import Path
 from forecast import cli
 from forecast.drand import DrandTimelock
 from forecast.host import BittensorHost
-from forecast.snapshots import DEFAULT_WINDOW, SnapshotSource, Snapshotter
+from forecast.snapshots import DEFAULT_REACH, DEFAULT_WINDOW, SnapshotSource, Snapshotter
+from forecast.source import connection_lost
 from forecast.store import Store
 from forecast.validator import Validator, ValidatorConfig, format_table
 
@@ -41,6 +42,13 @@ def main() -> int:
         help="blocks behind the source head a lite node still serves state for",
     )
     parser.add_argument(
+        "--state-reach",
+        type=int,
+        default=DEFAULT_REACH,
+        help="blocks behind the source head an exact read the snapshots lack may still ask the node for"
+        " (a dropped connection or a sleeping host misses state; most public nodes keep it far longer)",
+    )
+    parser.add_argument(
         "--no-snapshots", action="store_true", help="read history from the source node (needs an archive)"
     )
     args = parser.parse_args()
@@ -57,7 +65,7 @@ def main() -> int:
     source = cli.source_view(parser, args, host=host, host_client=host_client, loaded=loaded)
     recording: SnapshotSource | None = None
     if not args.no_snapshots:
-        recording = SnapshotSource(source, store.snapshots, window=args.state_window)
+        recording = SnapshotSource(source, store.snapshots, window=args.state_window, reach=args.state_reach)
         source = recording
     validator = Validator(
         ValidatorConfig(
@@ -66,6 +74,7 @@ def main() -> int:
             dry_run=args.dry_run,
             weights_interval=args.weights_interval,
             backfill_rounds=args.backfill_rounds,
+            hotkey=cli.hotkey_address(wallet) if wallet is not None else None,
         ),
         host=host,
         source=source,
@@ -75,7 +84,10 @@ def main() -> int:
     )
     if recording is not None:
         validator.snapshotter = Snapshotter(recording, validator.families)
-        log.info("source snapshots in %s, state window %d blocks", args.store, args.state_window)
+        log.info(
+            "source snapshots in %s, state window %d blocks, exact reads up to %d blocks back",
+            args.store, args.state_window, args.state_reach,
+        )
     problem = validator.check_registry(host.finalized())
     if problem is not None:
         if not args.dry_run:
@@ -85,8 +97,10 @@ def main() -> int:
     while True:
         try:
             report = validator.step()
-        except (ConnectionError, TimeoutError, OSError) as error:
-            log.warning("chain unreachable, retrying: %s", error)
+        except Exception as error:
+            if not connection_lost(error):
+                raise
+            log.warning("chain unreachable, retrying: %s: %s", type(error).__name__, error)
         else:
             if report.table is not None and (args.dry_run or report.filed):
                 for line in format_table(report.table):

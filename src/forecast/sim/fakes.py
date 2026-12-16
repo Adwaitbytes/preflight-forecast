@@ -118,6 +118,8 @@ class FakeHost:
         default_factory=list[tuple[int, dict[int, float], int]]
     )
     space: dict[tuple[str, int], int] = field(default_factory=dict[tuple[str, int], int])
+    # Block of each hotkey's last weight set: the chain's LastUpdate.
+    updated: dict[str, int] = field(default_factory=dict[str, int])
     log: list[tuple[int, str, str]] = field(default_factory=list[tuple[int, str, str]])
 
     def register(self, hotkey: str, uid: int, coldkey: str, block: int = 0) -> None:
@@ -207,4 +209,11 @@ class FakeHost:
         if str(wallet) not in self.uids(self.netuid, self.head_block):
             return Submitted(False, "HotKeyNotRegisteredInSubNet")
         self.weights.append((self.head_block, dict(zip(uids, weights, strict=True)), version_key))
+        self.updated[str(wallet)] = self.head_block
         return Submitted(True, "commit-reveal" if self.commit_reveal else "set")
+
+    def last_update(self, netuid: int, hotkey: str) -> int | None:
+        del netuid
+        if hotkey not in self.uids(self.netuid, self.head_block):
+            return None
+        return self.updated.get(hotkey, 0)

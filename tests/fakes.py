@@ -117,3 +117,13 @@ class LiteNode:
     def neurons(self, netuid: int, block: int) -> SubnetNeurons | None:
         self._check(block)
         return self.inner.neurons(netuid, block)
+
+
+class PruningNode(LiteNode):
+    """A lite node that refuses older reads the way a real one does, with an error the
+    reader must take as missing state rather than a test failure."""
+
+    def _check(self, block: int) -> None:
+        head = self.inner.head()
+        if block > head or head - block > self.keep:
+            raise RuntimeError(f"State already discarded for block {block}")

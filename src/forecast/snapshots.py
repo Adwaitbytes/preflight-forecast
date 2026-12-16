@@ -13,9 +13,17 @@ from its own SQLite store:
                      miner's source may also serve an older block from the nearest
                      recorded one (`tolerance`) and, last, from an archive (`archive`)
     Snapshotter      walks the due points (each family's grid, `snapshot_blocks`) as the
-                     head passes them, so baselines built from history find their data
+                     head passes them, so baselines built from history find their data,
+                     and backfills the points a dropped connection or a sleeping host
+                     missed while the live node still serves them (`reach`)
 
-A read that is neither in the set nor within the window answers None (or raises
+An exact read older than the window is asked of the live node anyway, up to `reach`
+blocks back: most public lite nodes keep far more state than the window assumes, and a
+host that slept through a round's open can still read that open exactly. A read the node
+refuses for want of state counts as missing; a dropped connection raises, so the caller
+retries rather than recording an absence.
+
+A read that is neither in the set nor within reach answers None (or raises
 `StatePruned` for a block time), and the caller voids or abstains, exactly as it does
 when the chain has no data. Every recorded value is a pure function of finalized chain
 state, so two validators that were online over the same blocks hold the same set, and
@@ -33,12 +41,19 @@ from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any, Protocol
 
-from .source import NeuronState, SourceView, SubnetNeurons, SubnetState
+from .source import NeuronState, SourceView, SubnetNeurons, SubnetState, connection_lost
 
 log = logging.getLogger("forecast.snapshots")
 
 # A lite node prunes state older than 256 blocks by default; stay well inside that.
 DEFAULT_WINDOW = 200
+# How far back an exact read may still ask the live node, past the window. finney's public
+# entrypoint served state 3,000 blocks back when measured; a node that has pruned it
+# refuses, and the read falls through to the archive or counts as missing.
+DEFAULT_REACH = 7_200
+# Points older than the window the snapshotter backfills per step: each costs a few slow
+# reads, and a miner near its cutoff must not stall behind a day of them.
+BACKFILL_PER_STEP = 2
 # After a failed archive read, serve snapshots alone for this long before trying it again:
 # a metered archive that refuses one read refuses the next hundred too.
 ARCHIVE_COOLDOWN_S = 600.0
@@ -225,9 +240,10 @@ class SnapshotSource:
     A validator keeps the defaults, so every answer is exact. A miner, whose features only
     need recent history to be close, sets `tolerance`: a block older than the window that
     was never recorded is served from the newest recorded block at most `tolerance` before
-    it. `archive` is read last, for blocks still missing; a failed archive read is logged,
-    and the archive is left alone for `archive_cooldown_s` so one refusal never stalls a
-    round."""
+    it. With `reach`, an exact read (tolerance 0) older than the window asks the live node
+    anyway, up to `reach` blocks behind its head. `archive` is read last, for blocks still
+    missing; a failed archive read is logged, and the archive is left alone for
+    `archive_cooldown_s` so one refusal never stalls a round."""
 
     def __init__(
         self,
@@ -236,6 +252,7 @@ class SnapshotSource:
         *,
         window: int = DEFAULT_WINDOW,
         tolerance: int = 0,
+        reach: int = 0,
         archive: SourceView | None = None,
         archive_cooldown_s: float = ARCHIVE_COOLDOWN_S,
         clock: Callable[[], float] = time.monotonic,
@@ -244,10 +261,13 @@ class SnapshotSource:
             raise ValueError(f"state window {window} is negative")
         if tolerance < 0:
             raise ValueError(f"snapshot tolerance {tolerance} is negative")
+        if reach < 0:
+            raise ValueError(f"state reach {reach} is negative")
         self.live = live
         self.snapshots = snapshots
         self.window = window
         self.tolerance = tolerance
+        self.reach = reach
         self.archive = archive
         self.archive_cooldown_s = archive_cooldown_s
         self._clock = clock
@@ -256,6 +276,7 @@ class SnapshotSource:
         self.live_reads = 0
         self.near_reads = 0
         self.archive_reads = 0
+        self.deep_reads = 0
         self.missed = 0
 
     def head(self) -> int:
@@ -268,11 +289,41 @@ class SnapshotSource:
     def exact(self) -> Generator[None]:
         """Reads inside answer only from the very block asked: for a round's instance set,
         which has to match the validators' exactly."""
-        saved, self.tolerance = self.tolerance, 0
+        with self.within(0):
+            yield
+
+    @contextmanager
+    def within(self, tolerance: int) -> Generator[None]:
+        """Reads inside may answer from the newest recorded block at most `tolerance`
+        before the one asked (0 is `exact`)."""
+        if tolerance < 0:
+            raise ValueError(f"snapshot tolerance {tolerance} is negative")
+        saved, self.tolerance = self.tolerance, tolerance
         try:
             yield
         finally:
             self.tolerance = saved
+
+    def _reachable(self, block: int, head: int | None) -> bool:
+        """Past the window but within `reach` of the live head: worth asking the node."""
+        return self.live is not None and head is not None and self.window < head - block <= self.reach
+
+    def _from_deep(self, what: str, read: Callable[[SourceView], Any]) -> Any:
+        """The live node's answer for a block past the window, or `_MISSING` when it no
+        longer holds that state. A dropped connection raises: an absence recorded now
+        would void a round that a retry a minute later reads in full."""
+        live = self.live
+        if live is None:
+            return _MISSING
+        try:
+            value = read(live)
+        except Exception as error:
+            if connection_lost(error):
+                raise
+            log.info("live node has no state for %s (%s: %s)", what, type(error).__name__, error)
+            return _MISSING
+        self.deep_reads += 1
+        return value
 
     def _remember(self, key: tuple[str, int, int], value: Any) -> Any:
         if len(self._memo) >= MEMO_ENTRIES:
@@ -328,6 +379,12 @@ class SnapshotSource:
             if near is not None:
                 self.near_reads += 1
                 return self._remember(near_key, decode(near[1]))
+        elif self._reachable(block, head):
+            value = self._from_deep(f"{kind} {netuid} at {block}", live)
+            # An empty subnet map is a node answering from state it no longer holds.
+            if value is not _MISSING and not (kind == SUBNETS and not value):
+                self.snapshots.put(kind, netuid, block, encode(value))
+                return value
         value = self._from_archive(f"{kind} {netuid} at {block}", live)
         if value is not _MISSING:
             self.snapshots.put(kind, netuid, block, encode(value))
@@ -364,6 +421,11 @@ class SnapshotSource:
         stored = self.snapshots.get(TIMESTAMP, NO_NETUID, block)
         if stored is not _MISSING:
             return float(stored)
+        if self._reachable(block, head):
+            deep = self._from_deep(f"the time of block {block}", lambda v: v.timestamp(block))
+            if deep is not _MISSING:
+                self.snapshots.put(TIMESTAMP, NO_NETUID, block, float(deep))
+                return float(deep)
         if self.live is None or head is None or not 0 <= head - block <= self.window:
             archived = self._from_archive(f"the time of block {block}", lambda v: v.timestamp(block))
             if archived is _MISSING:
@@ -391,9 +453,12 @@ class SnapshotSource:
             raise SourceBehind(f"source head {head} is still before time {timestamp:.3f}")
         low = max(0, head - self.window)
         if self._timestamp(low, start) >= timestamp and low > 0:
-            return self._archived_block_at(
-                key, timestamp, f"time {timestamp:.3f} is before the state window starting at block {low}"
-            )
+            deep_low = max(0, head - self.reach)
+            if deep_low >= low or not self._deep_time_before(deep_low, start, timestamp):
+                return self._archived_block_at(
+                    key, timestamp, f"time {timestamp:.3f} is before the state window starting at block {low}"
+                )
+            low = deep_low
         while low < head:
             mid = (low + head) // 2
             if self._timestamp(mid, start) >= timestamp:
@@ -402,6 +467,14 @@ class SnapshotSource:
                 low = mid + 1
         self.snapshots.put(BLOCK_AT, NO_NETUID, key, low)
         return low
+
+    def _deep_time_before(self, block: int, head: int, timestamp: float) -> bool:
+        """Whether the live node still holds `block`'s time and it is before `timestamp`,
+        so a search from there finds the block at `timestamp` exactly."""
+        try:
+            return self._timestamp(block, head) < timestamp
+        except StatePruned:
+            return False
 
     def _archived_block_at(self, key: int, timestamp: float, why: str) -> int:
         block = self._from_archive(f"the block at time {timestamp:.3f}", lambda v: v.block_at_or_after(timestamp))
@@ -420,28 +493,48 @@ class SnapshotFamily(Protocol):
 
 
 class Snapshotter:
-    """Records each family's due points as the finalized head passes them."""
+    """Records each family's due points as the finalized head passes them, and backfills
+    the ones a dropped connection or a sleeping host missed while the live node still
+    serves them (the source's `reach`), at most `backfill_per_step` of those per step."""
 
-    def __init__(self, source: SnapshotSource, families: Sequence[SnapshotFamily]) -> None:
+    def __init__(
+        self,
+        source: SnapshotSource,
+        families: Sequence[SnapshotFamily],
+        *,
+        backfill_per_step: int = BACKFILL_PER_STEP,
+    ) -> None:
         self.source = source
         self.families = families
+        self.backfill_per_step = backfill_per_step
 
     def step(self) -> int:
-        """Record every due point inside the window that is not recorded yet; the count."""
+        """Record every due point inside the window that is not recorded yet, then up to
+        `backfill_per_step` missed ones older than it, newest first; the count. A dropped
+        connection raises, leaving the point unmarked for the next step."""
         if self.source.live is None:
             return 0
         head = self.source.head()
-        low = max(0, head - self.source.window)
-        points = sorted({b for f in self.families for b in f.snapshot_blocks(low, head)})
+        window_low = max(0, head - self.source.window)
+        low = max(0, head - max(self.source.window, self.source.reach))
+        due = sorted(
+            (b for b in {b for f in self.families for b in f.snapshot_blocks(low, head)}),
+            reverse=True,
+        )
+        missing = [b for b in due if not self.source.snapshots.point_done(b)]
+        recent = sorted(b for b in missing if b >= window_low)
+        older = [b for b in missing if b < window_low][: self.backfill_per_step]
         done = 0
-        for block in points:
-            if self.source.snapshots.point_done(block):
-                continue
-            for family in self.families:
-                if block in family.snapshot_blocks(block, block):
-                    family.record(self.source, block)
-            self.source.snapshots.mark_point(block)
-            done += 1
+        # Every recorded value must be the exact state at its block, as a validator's is.
+        with self.source.exact():
+            for block in [*recent, *older]:
+                for family in self.families:
+                    if block in family.snapshot_blocks(block, block):
+                        family.record(self.source, block)
+                self.source.snapshots.mark_point(block)
+                done += 1
+        if older:
+            log.info("backfilled snapshot points %s (missed while offline)", ", ".join(map(str, older)))
         if done:
             log.info("recorded %d snapshot points up to source block %d", done, head)
         return done

@@ -55,6 +55,11 @@ class HostChain(Protocol):
 
     def commit_reveal_enabled(self, netuid: int) -> bool: ...
 
+    def last_update(self, netuid: int, hotkey: str) -> int | None:
+        """The block of this hotkey's last weight set or commit on the subnet (commit-reveal
+        bumps it at commit time), or None when it holds no UID."""
+        ...
+
     def submit_commitment(self, netuid: int, info: Mapping[str, Any], wallet: Any) -> Submitted: ...
 
     def set_weights(
@@ -168,6 +173,18 @@ class BittensorHost:
 
     def commit_reveal_enabled(self, netuid: int) -> bool:
         return bool(self._client.subnets.commit_reveal_enabled(netuid))
+
+    def last_update(self, netuid: int, hotkey: str) -> int | None:
+        import bittensor as bt
+
+        uid = self._client.query(bt.storage.SubtensorModule.Uids, [netuid, hotkey])
+        if uid is None:
+            return None
+        # Keyed by the mechanism storage index, which is the netuid for mechanism 0.
+        last: Any = self._client.query(bt.storage.SubtensorModule.LastUpdate, [netuid])
+        if not isinstance(last, list | tuple) or int(uid) >= len(last):
+            return None
+        return int(last[int(uid)])
 
     def submit_commitment(self, netuid: int, info: Mapping[str, Any], wallet: Any) -> Submitted:
         import bittensor as bt
