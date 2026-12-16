@@ -174,6 +174,11 @@ def fetch_block(block: int) -> tuple[int, str]:
         return block, f"failed: {error!r}"[:300]
 
 
+class BudgetExhausted(RuntimeError):
+    """The archive refused historical work for the rest of its budget window: stop, keep
+    what is cached, and resume another day rather than keep knocking."""
+
+
 def run_pass(blocks: list[int], threads: int, started: float) -> list[int]:
     failed: list[int] = []
     with ThreadPoolExecutor(max_workers=threads) as pool:
@@ -184,6 +189,10 @@ def run_pass(blocks: list[int], threads: int, started: float) -> list[int]:
                 failed.append(block)
             if status != "cached" or done % 50 == 0:
                 print(f"[{done}/{len(blocks)} {time.time() - started:6.0f}s] {block} {status}", flush=True)
+            if "budget_exhausted" in status:
+                for pending in futures:
+                    pending.cancel()
+                raise BudgetExhausted(status)
     return failed
 
 
@@ -206,7 +215,11 @@ def main() -> int:
     print(f"anchor {head}, {len(pending)} blocks every {step}, from {pending[-1]}", flush=True)
     started = time.time()
     for attempt in range(1, args.passes + 1):
-        pending = run_pass(pending, args.threads, started)
+        try:
+            pending = run_pass(pending, args.threads, started)
+        except BudgetExhausted:
+            print("archive historical budget exhausted; stopping with what is cached", flush=True)
+            return 2
         print(f"pass {attempt}: {len(pending)} failed", flush=True)
         if not pending:
             return 0

@@ -16,7 +16,7 @@ Not prune ranks (explorers show them), not timelock sealing (SN6, SN123 and SN89
 
 ## Why it works as a subnet
 
-- **There is real room to compete.** On held-out mainnet data, 7-day prune risk goes from Brier skill 0.16 for the chain's own rule, to 0.31 for logistic regression, to 0.41 [0.40, 0.43] for gradient boosting (AUC 0.917). Better models earn visibly more.
+- **There is real room to compete.** Over eight weekly walk-forward test windows on 90 days of mainnet, 7-day prune risk goes from Brier skill 0.17 for the chain's own rule, to 0.37 for logistic regression, to 0.44 for gradient boosting (range 0.37 to 0.50 across the weeks, AUC 0.90), and that order holds in every week. Better models earn visibly more.
 - **The truth is free and public.** Validators read the outcome from the chain. No labelling, no trusted oracle, no private data.
 - **It is cheap to run.** No axon, no servers, no archive node. A miner sends one commitment per round; a validator reads recent state from a lite node, keeps its own snapshots, and sends one weight transaction per tempo.
 - **Copying does not pay.** Forecasts are timelock-sealed and bound to the hotkey. In the end-to-end simulation on 41 days of replayed mainnet, the reference model scores +0.22 and takes all the weight, while the copier, replayer, sybils, baseline submitter and lazy miner all score below zero and end at weight 0.
@@ -62,13 +62,13 @@ The commodity is already in users' hands. Prune Radar in Preflight ([/radar](htt
 | When | Milestone |
 |---|---|
 | By 10 Jan 2027 | Testnet subnet live with the prune-first registry already in the repo; 2 validators and 3 miners; demo video; submission |
-| Jan to Feb 2027 | Public testnet season with Preflight users; weekly leaderboard; tune BETA on live rounds; revalidate the 7-day backtest on a longer window |
+| Jan to Feb 2027 | Public testnet season with Preflight users; weekly leaderboard; tune BETA on live rounds; extend the walk-forward backtest past 90 days |
 | Mar 2027 | Mainnet registration (τ258.23 on 15 Dec 2026); at least 2 external validators |
 | Q2 2027 | Paid tiers; Telegram alerts; MCP tools for agent builders |
 
 ## Honest risks
 
-- The 7-day backtest rests on about one to two independent test weeks. We will revalidate before mainnet.
+- The 7-day backtest now rests on eight weekly walk-forward windows over 90 days, and the skill moves by about ±0.05 week to week (±0.2 for the light deployed model on its 80 instances a day). Ninety days is one season; we will keep extending it before mainnet.
 - Prune forecasts cover the UIDs nearest the prune line on the 10 largest full subnets, up to 160 a round, not every UID.
 - Folding Preflight's next-epoch projection into the baseline, and a faster burn-in family, are planned, not built.
 - Testnet emission has no value, so the hackathon proves the mechanism works, not that the incentives hold at scale.

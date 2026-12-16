@@ -90,7 +90,7 @@ INC_FEATURES = [
     "immunity_left_days", "stale_days", "log_stake", "has_dividends", "owner", "vpermit",
     "regs_1d", "regs_7d", "log_burn", "fill", "paid_frac", "owner_share", "rank_pct",
 ]
-PRUNE_FEATURES = INC_FEATURES + ["rank_from_bottom", "n_prunable"]
+PRUNE_FEATURES = [*INC_FEATURES, "rank_from_bottom", "n_prunable"]
 
 
 def with_targets(df: pd.DataFrame, horizon: int) -> pd.DataFrame:

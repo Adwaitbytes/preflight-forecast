@@ -18,6 +18,7 @@ Definitions (all read at the sampled block, nothing from the future):
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 
 import numpy as np
@@ -57,12 +58,13 @@ def _owners(blocks: np.ndarray) -> pd.DataFrame:
 GRID = 1800  # 6 hours; the cache also holds denser blocks, which are left out so every series is evenly spaced
 
 
-def build() -> tuple[pd.DataFrame, pd.DataFrame]:
+def build(max_days: float | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     subnets = _load("subnets")
     head = int(subnets["block"].max())
     on_grid = set(subnets["block"][(head - subnets["block"]) % GRID == 0].tolist())
+    floor = head - int(max_days * BLOCKS_PER_DAY) if max_days is not None else -1
     start = head
-    while start - GRID in on_grid:  # lags shift by rows, so keep only the unbroken run
+    while start - GRID in on_grid and start - GRID >= floor:  # lags shift by rows: keep the unbroken run
         start -= GRID
     subnets = subnets[subnets["block"].isin(on_grid) & (subnets["block"] >= start)]
     neurons = _load(
@@ -124,7 +126,11 @@ def build() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def main() -> None:
-    panel, uid = build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--max-days", type=float, default=None,
+                        help="Keep at most this much history before head; 41.25 rebuilds the panel of the "
+                             "single-split tables, the default keeps the whole unbroken run")
+    panel, uid = build(parser.parse_args().max_days)
     panel.to_parquet(DATA / "subnet_panel.parquet", index=False)
     uid.to_parquet(DATA / "uid_panel.parquet", index=False)
     print(f"subnet panel {panel.shape}, blocks {panel['block'].min()}..{panel['block'].max()}, "

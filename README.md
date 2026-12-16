@@ -58,13 +58,13 @@ Its held-out metrics on mainnet: 7-day Brier skill **+0.435** [0.416, 0.454], AU
 
 ## Why Bittensor
 
-Prune risk is a problem where better models win by a wide margin, and where no single model is the last word. On 41 days of mainnet the spread between ordinary models is large ([backtest/REPORT.md](backtest/REPORT.md)):
+Prune risk is a problem where better models win by a wide margin, and where no single model is the last word. On 90 days of mainnet, over eight weekly walk-forward test windows, the spread between ordinary models is large and holds in every week ([backtest/REPORT.md](backtest/REPORT.md), "Walk-forward"):
 
-| 7-day prune risk | Brier skill vs base rate | AUC |
+| 7-day prune risk | Brier skill vs base rate, mean ± sd over 8 weeks (range) | AUC (mean) |
 |---|---|---|
-| The chain's own pruning rule | 0.161 | 0.754 |
-| Logistic regression | 0.308 | 0.879 |
-| Gradient boosting | **0.414** [0.396, 0.433] | **0.917** |
+| The chain's own pruning rule | 0.165 ± 0.026 (0.13 to 0.20) | 0.729 |
+| Logistic regression | 0.370 ± 0.051 (0.28 to 0.45) | 0.869 |
+| Gradient boosting | **0.441 ± 0.045** (0.37 to 0.50) | **0.901** |
 
 Those are off-the-shelf models with about 22 features. The gap from the rule to gradient boosting is the room miners compete in, and the best miners will add signals we did not use. A subnet turns that into a running competition with a public, verifiable score, instead of one team's model that stops improving.
 
@@ -142,7 +142,8 @@ Other findings from the same report:
 - At 1 day, gradient boosting's skill never fell below +0.27 on any of the 14 test days, and it beat logistic regression by 0.19 on average ([backtest/results/prune_daily_skill_summary.md](backtest/results/prune_daily_skill_summary.md)).
 - 1-day burn quantiles beat a per-subnet persistence band by 19% [16, 22] in pinball loss, with 94% coverage of the 90% interval. Worth a low weight.
 - Pay per seat, prices and emission share stay close to persistence. The report recommends dropping them.
-- **Caveat, stated in the report:** the 7-day test has only 8 daily origins with overlapping windows, so its intervals are too narrow. It needs revalidating on a longer window before mainnet.
+- **Walk-forward on 90 days** replaces the single split's narrow 7-day interval with a distribution over eight non-overlapping weekly test windows, each model refitted only on outcomes known before its window. Gradient boosting's 7-day skill is +0.44 ± 0.045 (range +0.37 to +0.50, AUC 0.87 to 0.92) and its 1-day skill +0.39 ± 0.033 (AUC 0.94); the order rule < logistic < gradient boosting holds in every window ([backtest/results/walkforward_summary.md](backtest/results/walkforward_summary.md)).
+- **The deployed miner model**, replayed with the miner's own code on the instances the subnet asks about, beats the validators' baseline in all eight weeks: 7-day skill +0.48 ± 0.21 (range +0.09 to +0.75), 1-day +0.66 ± 0.25. Gradient boosting on the same instances is about 0.10 ahead at 7 days, the room a dedicated miner can take.
 
 ### End-to-end simulation
 
@@ -279,7 +280,7 @@ Not done yet, stated plainly:
 - **Coverage.** Each prune slot is one UID. The shipped registries draw at most 160 probability slots and 8 quantile slots a round (a 495-byte payload in one 960-byte field), so prune instances are the UIDs nearest the prune line on the largest full subnets, not every UID on the network. Covering more means a larger field budget or splitting the payload across the 3 commitment fields the chain allows.
 - **A stronger reference miner.** The shipped model is a logistic regression on 12 features, the light version of the backtest's gradient boosting. It earns +0.22 in the replay; the backtest's gradient boosting suggests a dedicated miner can do much better.
 - **Planned, not built.** Preflight's next-epoch projection inside the baseline (MECHANISM.md 4.2); the `probation_1d` burn-in family (MECHANISM.md 2.2).
-- **The 7-day backtest** rests on about one to two independent test weeks and needs revalidating on a longer window.
+- **The 7-day backtest** now covers eight weekly walk-forward windows on 90 days of one season. Week-to-week skill moves by about ±0.05 on all UIDs and ±0.2 on the deployed instances, and a regime change (a burn spike, a dTAO rule change) is not yet in the data.
 
 ## Roadmap to mainnet
 
