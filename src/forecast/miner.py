@@ -197,7 +197,8 @@ class Miner:
         are logged and retried at the next poll; they never stop a commit on their own."""
         if self.snapshotter is not None:
             try:
-                self.snapshotter.step()
+                # A backfill point costs minutes of reads: none while a commit is due.
+                self.snapshotter.step(backfill=self.due(head) is None)
             except Exception as error:  # a lite node read failed: the next poll records it
                 log.warning("snapshot recording failed, retrying next poll: %s: %s", type(error).__name__, error)
         round_id = self.schedule.round_for_block(head)

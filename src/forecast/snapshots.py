@@ -53,7 +53,7 @@ DEFAULT_WINDOW = 200
 DEFAULT_REACH = 7_200
 # Points older than the window the snapshotter backfills per step: each costs a few slow
 # reads, and a miner near its cutoff must not stall behind a day of them.
-BACKFILL_PER_STEP = 2
+BACKFILL_PER_STEP = 1
 # After a failed archive read, serve snapshots alone for this long before trying it again:
 # a metered archive that refuses one read refuses the next hundred too.
 ARCHIVE_COOLDOWN_S = 600.0
@@ -508,10 +508,10 @@ class Snapshotter:
         self.families = families
         self.backfill_per_step = backfill_per_step
 
-    def step(self) -> int:
-        """Record every due point inside the window that is not recorded yet, then up to
-        `backfill_per_step` missed ones older than it, newest first; the count. A dropped
-        connection raises, leaving the point unmarked for the next step."""
+    def step(self, *, backfill: bool = True) -> int:
+        """Record every due point inside the window that is not recorded yet, then (with
+        `backfill`) up to `backfill_per_step` missed ones older than it, newest first; the
+        count. A dropped connection raises, leaving the point unmarked for the next step."""
         if self.source.live is None:
             return 0
         head = self.source.head()
@@ -523,7 +523,7 @@ class Snapshotter:
         )
         missing = [b for b in due if not self.source.snapshots.point_done(b)]
         recent = sorted(b for b in missing if b >= window_low)
-        older = [b for b in missing if b < window_low][: self.backfill_per_step]
+        older = [b for b in missing if b < window_low][: self.backfill_per_step] if backfill else []
         done = 0
         # Every recorded value must be the exact state at its block, as a validator's is.
         with self.source.exact():

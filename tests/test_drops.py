@@ -96,7 +96,8 @@ def test_the_snapshotter_backfills_points_missed_while_offline() -> None:
     source = SnapshotSource(live, SnapshotSet(sqlite3.connect(":memory:")), window=200, reach=3_000)
     snapshotter = Snapshotter(source, [Grid()], backfill_per_step=2)
     missed = grid_blocks(2_000, 5_000, 300)
-    assert snapshotter.step() == 3  # the point inside the window, then the two newest older ones
+    assert snapshotter.step(backfill=False) == 1  # only the point inside the window
+    assert snapshotter.step() == 2  # then the two newest older ones
     for _ in range(4):
         snapshotter.step()
     assert all(source.snapshots.point_done(b) for b in missed)
