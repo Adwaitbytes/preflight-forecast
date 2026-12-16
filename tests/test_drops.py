@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from forecast.cli import STALLED_EXIT, Watchdog
 from forecast.host import Submitted
 from forecast.miner import STRATEGY, Miner
 from forecast.snapshots import SnapshotSet, SnapshotSource, Snapshotter, grid_blocks
@@ -293,3 +294,19 @@ def test_an_unconfirmed_set_is_checked_on_chain_before_the_next_one(monkeypatch:
     real(NETUID, [0], [1.0], 1, net.validator)  # it lands a block later
     assert v.submit(head + 5, v.score(head + 5))
     assert len(calls) == 1  # the chain said it landed: not sent again
+
+
+# --- a request lost with the connection ----------------------------------------------------------
+
+
+def test_the_watchdog_ends_a_loop_hung_on_a_lost_request() -> None:
+    now = [0.0]
+    exits: list[int] = []
+    watchdog = Watchdog(600.0, exit=exits.append, clock=lambda: now[0])
+    now[0] = 599.0
+    assert not watchdog.check()
+    watchdog.beat()
+    now[0] = 1_199.0
+    assert not watchdog.check() and not exits  # beating: never ends a slow but live loop
+    now[0] = 1_200.0
+    assert watchdog.check() and exits == [STALLED_EXIT]

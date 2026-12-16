@@ -49,6 +49,12 @@ def main() -> int:
         " (a dropped connection or a sleeping host misses state; most public nodes keep it far longer)",
     )
     parser.add_argument(
+        "--stall-minutes",
+        type=float,
+        default=30.0,
+        help="exit (for the supervisor to relaunch) when one step hangs this long on a lost request",
+    )
+    parser.add_argument(
         "--no-snapshots", action="store_true", help="read history from the source node (needs an archive)"
     )
     args = parser.parse_args()
@@ -94,7 +100,10 @@ def main() -> int:
             log.error("refusing to score: %s", problem)
             return 2
         log.warning("%s (continuing: dry run)", problem)
+    watchdog = cli.Watchdog(args.stall_minutes * 60)
+    watchdog.start()
     while True:
+        watchdog.beat()
         try:
             report = validator.step()
         except Exception as error:

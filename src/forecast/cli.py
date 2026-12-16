@@ -10,8 +10,13 @@ a localnet run (docs/LOCALNET_RUN.md); everything else reads a live chain.
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import logging
 import os
+import sys
+import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -139,3 +144,61 @@ def load_wallet(name: str | None, hotkey: str, path: str | None) -> Any | None:
 
 def hotkey_address(wallet: Any) -> str:
     return str(wallet.hotkeypub.ss58_address)
+
+
+# Exit status of a neuron the watchdog ended: the supervisor relaunches it.
+STALLED_EXIT = 75
+
+
+class Watchdog:
+    """Ends the process when the loop stops beating for `limit_s` seconds.
+
+    The SDK's blocking client waits on a request with no timeout, and a request lost with a
+    dropped websocket never answers: the loop then hangs, holding up the round's commit or
+    the validator's filing. A relaunch reconnects within a minute and, with the snapshot
+    set on disk, resumes where it stopped. Every thread's stack goes to stderr first, so
+    the hang can be traced from the log."""
+
+    def __init__(
+        self,
+        limit_s: float,
+        *,
+        exit: Callable[[int], None] = os._exit,  # pyright: ignore[reportPrivateUsage]
+        clock: Callable[[], float] = time.monotonic,
+        check_every_s: float = 15.0,
+    ) -> None:
+        self.limit_s = limit_s
+        self._exit = exit
+        self._clock = clock
+        self._check_every_s = check_every_s
+        self._last = clock()
+        self._stop = threading.Event()
+
+    def beat(self) -> None:
+        self._last = self._clock()
+
+    def stalled(self) -> bool:
+        return self._clock() - self._last > self.limit_s
+
+    def check(self) -> bool:
+        """End the process if the loop has stalled; whether it had."""
+        if not self.stalled():
+            return False
+        logging.getLogger("forecast").critical(
+            "no progress for %.0f s (a request lost with the connection?); exiting for a clean restart",
+            self._clock() - self._last,
+        )
+        faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
+        self._exit(STALLED_EXIT)
+        return True
+
+    def start(self) -> None:
+        threading.Thread(target=self._run, name="watchdog", daemon=True).start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _run(self) -> None:
+        while not self._stop.wait(self._check_every_s):
+            if self.check():
+                return

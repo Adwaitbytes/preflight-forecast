@@ -96,6 +96,12 @@ def main() -> int:
         default=SNAPSHOT_GRID,
         help="serve an unrecorded older block from the nearest recorded one at most this many blocks before it",
     )
+    parser.add_argument(
+        "--stall-minutes",
+        type=float,
+        default=10.0,
+        help="exit (for the supervisor to relaunch) when one step hangs this long on a lost request",
+    )
     # A miner is lite by default: finney plus its own snapshots (the shared flag defaults to archive).
     parser.set_defaults(source=os.environ.get("SOURCE", "finney"))
     args = parser.parse_args()
@@ -160,7 +166,11 @@ def main() -> int:
             log.info("dry run: waiting for the next round's open")
             time.sleep(args.poll_seconds)
         return 0
+    # A step that builds and commits takes a minute or two; the lead window allows ~30.
+    watchdog = cli.Watchdog(args.stall_minutes * 60)
+    watchdog.start()
     while True:
+        watchdog.beat()
         try:
             miner.step()
         except Exception as error:
