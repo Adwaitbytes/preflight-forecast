@@ -314,6 +314,9 @@ class Miner:
             deadline = self.clock() + max(0.0, left_s - SUBMIT_MARGIN_S)
         try:
             built = self.build(round_id, head, deadline=deadline)
+        except SourceBehind as error:
+            log.info("round %d: waiting for the source chain to reach the open: %s", round_id, error)
+            return None
         except StatePruned as error:
             # Started too late in this round on a lite node: its instance set was fixed at a
             # source block this miner never saw. The next round's open is recorded as it passes.
