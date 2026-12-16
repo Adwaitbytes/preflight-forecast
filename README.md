@@ -9,6 +9,7 @@ Track 1, Build a Subnet. 2026 Bittensor Global Hackathon. Built by Adwait Keshar
 | | |
 |---|---|
 | Testnet deployment | **NETUID 726**, live on testnet (runbook: [docs/TESTNET.md](docs/TESTNET.md)) |
+| Run a miner | [docs/MINING.md](docs/MINING.md): netuid 726 in about 15 minutes, no GPU or open port |
 | Demo video | **Coming soon.** A Forecast demo will be linked here. Until then, the [Preflight product video](https://drive.google.com/file/d/1h2e8JKmDZNxMYGIeYhRd8QaqjNFUZslB/view?usp=sharing) shows the existing tool this subnet plugs into. |
 | Public forecast board | [adwaitbytes.github.io/preflight-forecast/board](https://adwaitbytes.github.io/preflight-forecast/board/) (built by `scripts/board.py`; today from the localnet run) |
 | Mechanism spec | [docs/MECHANISM.md](docs/MECHANISM.md) |
@@ -227,12 +228,12 @@ Flags fall back to the environment variables `NETWORK` (host chain, default `tes
 |---|---|
 | Network | Bittensor testnet (`wss://test.finney.opentensor.ai:443`) |
 | **NETUID** | **726** (live since block 8,665,276, 15 Dec 2026) |
-| Registry | `registry/testnet_demo.json`, SHA-256 `fc7bc8cf...c3fce8` committed on chain by the owner hotkey; round genesis at block 8,669,099 |
+| Registry | `registry/testnet_726.json` (made from the `testnet_demo.json` template), SHA-256 `fc7bc8cf...c3fce8` committed on chain by the owner hotkey; round genesis at block 8,669,099 |
 | Horizon | 12 hours, so testnet scores resolve within a day (a demo setting; production uses 1 and 7 days) |
 | Neurons | UID 1 validator, UID 2 reference-model miner, UID 3 persistence (baseline copier), UID 4 lag copier, UID 5 lazy miner, each miner on its own coldkey |
 | Cost | 1.0 tTAO lock and 0.85 tTAO for registrations, funding and validator stake |
 
-Deployed with `scripts/testnet_deploy.py` (`deploy`, `start`, `status`, `stop`). The scores table and on-chain weights are added here as rounds resolve.
+Deployed with `scripts/testnet_deploy.py` (`deploy`, `start`, `status`, `stop`). To run your own miner on it, follow [docs/MINING.md](docs/MINING.md). The scores table and on-chain weights are added here as rounds resolve.
 
 ## Repo map
 
