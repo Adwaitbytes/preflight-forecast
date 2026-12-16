@@ -137,6 +137,13 @@ NETWORK=test NETUID=<NETUID> WALLET=pf-miner  HOTKEY=gbm      uv run python neur
 NETWORK=test NETUID=<NETUID> WALLET=pf-copier HOTKEY=default  uv run python neurons/miner.py --strategy lag-copy --copy-hotkey <GBM_HOTKEY_SS58>
 ```
 
+**A lite node is enough for a miner too.** `SOURCE` defaults to `finney` for miners: they read only state within 200 blocks of the source head (`--state-window`), record what their features will read later on a 300-block grid (the subnet map and the neuron table of every subnet a prune family draws from, plus each family's own due points and every round's open) into the `source_snapshots` table of `--snapshots` (default: the `--source-cache` file), and read history from there. A history block that was never recorded is served from the newest recorded block at most `--snapshot-tolerance` (300) blocks before it. No archive is read.
+
+- **Warm-up.** Until the set holds a day, history-dependent features take their neutral value: the 1-day incentive change is 0, the prune model has no training rows so the trend miner sends the chain's own rule (Poisson registrations at the last day's rate against the UID's place in the pruning order), and a burn average with missing samples averages the ones on hand. A fresh miner is therefore weaker for its first day and a half (one day of features plus the 12-hour horizon before its first training outcome), but it commits every round. `--seed-snapshots <file>` copies another snapshot set in at start, read only; a validator's store records the same grid, so `--seed-snapshots validator.sqlite` skips most of the warm-up.
+- **Start inside a round.** The instance set is fixed at the round's open. A miner started more than 200 blocks after the open cannot read it from a lite node, so it logs that and commits from the next round (a seed set or `SOURCE=archive` covers that round).
+- **Always commits.** A slot the strategy cannot compute (a read refused, history missing) falls back to the family baseline, then to the warm-up forecast, and abstains only when all three fail. Each round logs how many slots came from where. Slots still pending when the cutoff is close skip the strategy.
+- **`SOURCE=archive`** keeps the lite node for recent state and reads the public archive only for history blocks still missing. After any refusal (`budget_exhausted`, state discarded) it serves snapshots alone for ten minutes, so a metered archive never stalls a round.
+
 **What a miner does each round** (MECHANISM.md section 3.1):
 
 1. Read the instance set at `O_r`.

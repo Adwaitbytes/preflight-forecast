@@ -21,7 +21,7 @@ import math
 from ..codec import Prob, Slot
 from ..registry import FamilySpec, Registry
 from ..snapshots import grid_blocks
-from ..source import NeuronState, SourceView, SubnetNeurons, SubnetState, universe
+from ..source import BLOCKS_PER_DAY, NeuronState, SourceView, SubnetNeurons, SubnetState, universe
 from .base import Instance, ProbabilityFamily, Truth, burn_tao, climatological_rate
 
 # Each burn registration multiplies the subnet's burn by this (the chain's
@@ -157,6 +157,25 @@ class Prune(ProbabilityFamily):
             return None
         same = [pruned for _, bucket, pruned in self.history(view, cutoff) if bucket == instance.bucket]
         return climatological_rate(sum(same), len(same))
+
+    def warmup(self, view: SourceView, instance: Instance, block: int) -> Slot:
+        """The chain's own rule from state at `block`: the UID at position k in the pruning
+        order goes once more than k registrations land, and registrations arrive as a
+        Poisson process at the rate of the last day's (counted from the seats held now)."""
+        state = view.neurons(instance.netuid, block)
+        if state is None or instance.uid is None:
+            return None
+        me = state.holder(instance.uid)
+        if me is None or me.hotkey != instance.hotkey:
+            return None
+        order = prune_order(state, block)
+        position = next((i for i, n in enumerate(order) if n.uid == instance.uid), None)
+        if position is None:
+            return Prob(p=0.01)  # immune again or the owner's: the chain does not prune it
+        recent = sum(1 for n in state.neurons if 0 <= block - n.block_at_registration < BLOCKS_PER_DAY)
+        rate = recent * self.horizon_blocks / BLOCKS_PER_DAY
+        kept = math.fsum(math.exp(-rate) * rate**i / math.factorial(i) for i in range(position + 1))
+        return Prob(p=min(max(1.0 - kept, 0.01), 0.99))
 
     @property
     def repeats(self) -> int:

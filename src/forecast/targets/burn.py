@@ -13,6 +13,7 @@ and again through the whole day, not once just before T.
 
 from __future__ import annotations
 
+from ..codec import Quantiles, Slot
 from ..source import SourceView, universe
 from .base import ContinuousFamily, Instance, burn_tao
 
@@ -38,6 +39,19 @@ class BurnAverage(ContinuousFamily):
                 return None
             samples.append(burn)
         return sum(samples) / SAMPLES
+
+    def warmup(self, view: SourceView, instance: Instance, block: int) -> Slot:
+        """The average of the samples on hand (the burn now when there are none), sent as
+        every quantile: the baseline with an empty history of changes."""
+        last = block - block % SAMPLE_EVERY
+        grid = (last - SAMPLE_EVERY * j for j in range(SAMPLES) if last - SAMPLE_EVERY * j >= 0)
+        samples = [b for b in (burn_tao(view, instance.netuid, at) for at in grid) if b is not None]
+        if not samples:
+            now = burn_tao(view, instance.netuid, block)
+            samples = [] if now is None else [now]
+        if not samples:
+            return None
+        return Quantiles(values=(sum(samples) / len(samples),) * self.registry.k)
 
     def manipulation_cost_tao(self, view: SourceView, instance: Instance, block: int) -> float | None:
         """One registration per sample to hold the average up: 24 burns at today's price."""

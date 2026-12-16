@@ -9,7 +9,9 @@ from its own SQLite store:
                      JSON (never pickle: a snapshot set is meant to be shared and audited)
     SnapshotSource   a `SourceView` that answers from the set, falls back to the live node
                      only for blocks within `window` of its finalized head, and records
-                     every live answer; with no live node it replays the set alone
+                     every live answer; with no live node it replays the set alone. A
+                     miner's source may also serve an older block from the nearest
+                     recorded one (`tolerance`) and, last, from an archive (`archive`)
     Snapshotter      walks the due points (each family's grid, `snapshot_blocks`) as the
                      head passes them, so baselines built from history find their data
 
@@ -25,8 +27,10 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+import time
 import zlib
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import contextmanager
 from typing import Any, Protocol
 
 from .source import NeuronState, SourceView, SubnetNeurons, SubnetState
@@ -35,6 +39,11 @@ log = logging.getLogger("forecast.snapshots")
 
 # A lite node prunes state older than 256 blocks by default; stay well inside that.
 DEFAULT_WINDOW = 200
+# After a failed archive read, serve snapshots alone for this long before trying it again:
+# a metered archive that refuses one read refuses the next hundred too.
+ARCHIVE_COOLDOWN_S = 600.0
+# Decoded reads kept in memory; a neuron table decodes to a few hundred objects.
+MEMO_ENTRIES = 2_048
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS source_snapshots (
@@ -160,6 +169,22 @@ class SnapshotSet:
         ).fetchone()
         return _MISSING if row is None else json.loads(zlib.decompress(bytes(row[0])))
 
+    def get_at_or_before(self, kind: str, netuid: int, block: int, low: int) -> tuple[int, Any] | None:
+        """The newest recorded (block, decoded value) in [low, block], or None."""
+        row = self.db.execute(
+            "SELECT block, value FROM source_snapshots WHERE kind = ? AND netuid = ? AND block BETWEEN ? AND ?"
+            " ORDER BY block DESC LIMIT 1",
+            (kind, netuid, low, block),
+        ).fetchone()
+        return None if row is None else (int(row[0]), json.loads(zlib.decompress(bytes(row[1]))))
+
+    def span_blocks(self) -> int:
+        """Blocks between the oldest and newest recorded state: how much history the set holds."""
+        row = self.db.execute(
+            "SELECT MIN(block), MAX(block) FROM source_snapshots WHERE kind IN (?, ?)", (SUBNETS, NEURONS)
+        ).fetchone()
+        return 0 if row[0] is None else int(row[1]) - int(row[0])
+
     def put(self, kind: str, netuid: int, block: int, value: Any) -> None:
         blob = zlib.compress(json.dumps(value, sort_keys=True, separators=(",", ":")).encode())
         with self.db:
@@ -195,7 +220,14 @@ class SnapshotSource:
     """A `SourceView` over the snapshot set, recording what it reads from a lite node.
 
     `live` is any `SourceView` (a `ChainSource` on a lite node, a replay, a test world).
-    Without it the source only replays the set: that is how a round is recomputed."""
+    Without it the source only replays the set: that is how a round is recomputed.
+
+    A validator keeps the defaults, so every answer is exact. A miner, whose features only
+    need recent history to be close, sets `tolerance`: a block older than the window that
+    was never recorded is served from the newest recorded block at most `tolerance` before
+    it. `archive` is read last, for blocks still missing; a failed archive read is logged,
+    and the archive is left alone for `archive_cooldown_s` so one refusal never stalls a
+    round."""
 
     def __init__(
         self,
@@ -203,13 +235,27 @@ class SnapshotSource:
         snapshots: SnapshotSet,
         *,
         window: int = DEFAULT_WINDOW,
+        tolerance: int = 0,
+        archive: SourceView | None = None,
+        archive_cooldown_s: float = ARCHIVE_COOLDOWN_S,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if window < 0:
             raise ValueError(f"state window {window} is negative")
+        if tolerance < 0:
+            raise ValueError(f"snapshot tolerance {tolerance} is negative")
         self.live = live
         self.snapshots = snapshots
         self.window = window
+        self.tolerance = tolerance
+        self.archive = archive
+        self.archive_cooldown_s = archive_cooldown_s
+        self._clock = clock
+        self._archive_resumes = 0.0
+        self._memo: dict[tuple[str, int, int], Any] = {}
         self.live_reads = 0
+        self.near_reads = 0
+        self.archive_reads = 0
         self.missed = 0
 
     def head(self) -> int:
@@ -218,11 +264,37 @@ class SnapshotSource:
         latest = self.snapshots.latest_block()
         return 0 if latest is None else latest
 
-    def _readable(self, block: int) -> bool:
-        if self.live is None:
-            return False
-        head = self.live.head()
-        return 0 <= head - block <= self.window
+    @contextmanager
+    def exact(self) -> Generator[None]:
+        """Reads inside answer only from the very block asked: for a round's instance set,
+        which has to match the validators' exactly."""
+        saved, self.tolerance = self.tolerance, 0
+        try:
+            yield
+        finally:
+            self.tolerance = saved
+
+    def _remember(self, key: tuple[str, int, int], value: Any) -> Any:
+        if len(self._memo) >= MEMO_ENTRIES:
+            self._memo.clear()
+        self._memo[key] = value
+        return value
+
+    def _from_archive(self, what: str, read: Callable[[SourceView], Any]) -> Any:
+        """The archive's answer, or `_MISSING` when there is none or it failed."""
+        if self.archive is None or self._clock() < self._archive_resumes:
+            return _MISSING
+        try:
+            value = read(self.archive)
+        except Exception as error:  # any refusal (budget, pruned state, network) means: no data
+            self._archive_resumes = self._clock() + self.archive_cooldown_s
+            log.warning(
+                "archive read of %s failed (%s: %s); snapshots only for the next %.0f s",
+                what, type(error).__name__, error, self.archive_cooldown_s,
+            )
+            return _MISSING
+        self.archive_reads += 1
+        return value
 
     def _read(
         self,
@@ -233,16 +305,35 @@ class SnapshotSource:
         encode: Callable[[Any], Any],
         decode: Callable[[Any], Any],
     ) -> Any:
+        key = (kind, netuid, block)
+        if key in self._memo:
+            return self._memo[key]
         stored = self.snapshots.get(kind, netuid, block)
         if stored is not _MISSING:
-            return decode(stored)
-        if self.live is None or not self._readable(block):
-            self.missed += 1
+            return self._remember(key, decode(stored))
+        head = self.live.head() if self.live is not None else None
+        if self.live is not None and head is not None and 0 <= head - block <= self.window:
+            value = live(self.live)
+            self.live_reads += 1
+            self.snapshots.put(kind, netuid, block, encode(value))
+            return value
+        if head is not None and block > head:
+            self.missed += 1  # not produced yet: never answered from an older block
             return None
-        value = live(self.live)
-        self.live_reads += 1
-        self.snapshots.put(kind, netuid, block, encode(value))
-        return value
+        if self.tolerance > 0:
+            near_key = (f"near:{kind}", netuid, block)
+            if near_key in self._memo:
+                return self._memo[near_key]
+            near = self.snapshots.get_at_or_before(kind, netuid, block, block - self.tolerance)
+            if near is not None:
+                self.near_reads += 1
+                return self._remember(near_key, decode(near[1]))
+        value = self._from_archive(f"{kind} {netuid} at {block}", live)
+        if value is not _MISSING:
+            self.snapshots.put(kind, netuid, block, encode(value))
+            return value
+        self.missed += 1
+        return None
 
     def subnets(self, block: int) -> Mapping[int, SubnetState] | None:
         value: Mapping[int, SubnetState] | None = self._read(
@@ -264,11 +355,21 @@ class SnapshotSource:
         return value
 
     def timestamp(self, block: int) -> float:
+        return self._timestamp(block, None if self.live is None else self.live.head())
+
+    def _timestamp(self, block: int, head: int | None) -> float:
+        """The time of `block`, readable live when it is within the window of `head`. A
+        search passes the head it started from, so a block produced mid-search never
+        pushes the low end of its range out of the window."""
         stored = self.snapshots.get(TIMESTAMP, NO_NETUID, block)
         if stored is not _MISSING:
             return float(stored)
-        if self.live is None or not self._readable(block):
-            raise StatePruned(f"no timestamp for source block {block}: outside the state window")
+        if self.live is None or head is None or not 0 <= head - block <= self.window:
+            archived = self._from_archive(f"the time of block {block}", lambda v: v.timestamp(block))
+            if archived is _MISSING:
+                raise StatePruned(f"no timestamp for source block {block}: outside the state window")
+            self.snapshots.put(TIMESTAMP, NO_NETUID, block, float(archived))
+            return float(archived)
         value = float(self.live.timestamp(block))
         self.snapshots.put(TIMESTAMP, NO_NETUID, block, value)
         return value
@@ -283,21 +384,31 @@ class SnapshotSource:
         if stored is not _MISSING:
             return int(stored)
         if self.live is None:
-            raise StatePruned(f"no source block recorded for time {timestamp:.3f}")
+            return self._archived_block_at(key, timestamp, f"no source block recorded for time {timestamp:.3f}")
         head = self.live.head()
-        if self.timestamp(head) < timestamp:
+        start = head
+        if self._timestamp(head, start) < timestamp:
             raise SourceBehind(f"source head {head} is still before time {timestamp:.3f}")
         low = max(0, head - self.window)
-        if self.timestamp(low) >= timestamp and low > 0:
-            raise StatePruned(f"time {timestamp:.3f} is before the state window starting at block {low}")
+        if self._timestamp(low, start) >= timestamp and low > 0:
+            return self._archived_block_at(
+                key, timestamp, f"time {timestamp:.3f} is before the state window starting at block {low}"
+            )
         while low < head:
             mid = (low + head) // 2
-            if self.timestamp(mid) >= timestamp:
+            if self._timestamp(mid, start) >= timestamp:
                 head = mid
             else:
                 low = mid + 1
         self.snapshots.put(BLOCK_AT, NO_NETUID, key, low)
         return low
+
+    def _archived_block_at(self, key: int, timestamp: float, why: str) -> int:
+        block = self._from_archive(f"the block at time {timestamp:.3f}", lambda v: v.block_at_or_after(timestamp))
+        if block is _MISSING:
+            raise StatePruned(why)
+        self.snapshots.put(BLOCK_AT, NO_NETUID, key, int(block))
+        return int(block)
 
 
 class SnapshotFamily(Protocol):

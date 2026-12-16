@@ -4,7 +4,6 @@ two validators agree on every round hash, and a replay of the set recomputes it.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -22,52 +21,12 @@ from forecast.snapshots import (
     StatePruned,
     grid_blocks,
 )
-from forecast.source import SourceView, SubnetNeurons, SubnetState
 from forecast.store import Store
 from forecast.strategies import Persistence, Strategy
 from forecast.validator import Validator, ValidatorConfig, round_commitment
 
-from .fakes import FnSource, neuron, neurons, subnet
+from .fakes import FnSource, LiteNode, neuron, neurons, subnet
 from .world import NETUID, START, Net, network
-
-LITE_STATE = 256
-
-
-class LiteNode:
-    """A lite node over a world: state for the last 256 blocks only. Any older read is a
-    test failure, which proves the validator never needs an archive."""
-
-    def __init__(self, inner: SourceView, keep: int = LITE_STATE) -> None:
-        self.inner = inner
-        self.keep = keep
-
-    def _check(self, block: int) -> None:
-        head = self.inner.head()
-        if block > head or head - block > self.keep:
-            raise AssertionError(f"lite node asked for block {block} at head {head}")
-
-    def head(self) -> int:
-        return self.inner.head()
-
-    def timestamp(self, block: int) -> float:
-        self._check(block)
-        return self.inner.timestamp(block)
-
-    def block_at_or_after(self, timestamp: float) -> int:
-        raise AssertionError("a lite node has no time index; SnapshotSource searches its window")
-
-    def subnets(self, block: int) -> Mapping[int, SubnetState] | None:
-        self._check(block)
-        return self.inner.subnets(block)
-
-    def burn(self, netuid: int, block: int) -> int | None:
-        self._check(block)
-        return self.inner.burn(netuid, block)
-
-    def neurons(self, netuid: int, block: int) -> SubnetNeurons | None:
-        self._check(block)
-        return self.inner.neurons(netuid, block)
-
 
 # --- the snapshot set and source -------------------------------------------------------------
 
@@ -252,3 +211,15 @@ def test_a_snapshot_file_loads_read_only(tmp_path: Path) -> None:
     assert loaded.count() == 1 and SnapshotSource(None, loaded).neurons(1, 990) is not None
     loaded.put("ts", -1, 1, 12.0)  # the copy is writable; the file is untouched
     assert SnapshotSet.load(str(path)).count() == 1
+
+
+def test_a_block_produced_mid_search_never_pushes_the_search_out_of_the_window() -> None:
+    class Advancing(FnSource):
+        def head(self) -> int:
+            self.head_block += 1  # a new block on every head read
+            return self.head_block
+
+    live = Advancing(head_block=1_000)
+    source = SnapshotSource(live, SnapshotSet(sqlite3.connect(":memory:")), window=200)
+    # the answer sits at the low end of the window the search started with
+    assert source.block_at_or_after(12.0 * 801 + 0.5) == 802

@@ -187,7 +187,7 @@ cd preflight-forecast
 uv sync
 ```
 
-**Checks.** 387 tests pass, and ruff and strict pyright are clean (15 December 2026).
+**Checks.** 397 tests pass, and ruff and strict pyright are clean (16 December 2026).
 
 ```sh
 uv run ruff check
@@ -206,14 +206,14 @@ uv run python scripts/simulate.py --no-skill    # no model miner: the owner burn
 
 The backtest data in `backtest/data/` is not in git because of its size. Without it, the simulator falls back to the synthetic world.
 
-**Miner and validator dry runs.** Both read the live chain, print what they would send and submit nothing. No wallet is needed. The validator reads only recent state and records what it needs into its store (`--state-window`, default 200 blocks; `--no-snapshots` reads history from an archive instead). The miner's strategies read history, which goes through the public archive and is kept on disk in `source_cache.sqlite` (`--source-cache <file>` moves it).
+**Miner and validator dry runs.** Both read the live chain, print what they would send and submit nothing. No wallet is needed. Neither needs an archive. The validator reads only recent state and records what it needs into its store (`--state-window`, default 200 blocks; `--no-snapshots` reads history from an archive instead). The miner does the same: it reads mainnet through the public lite entrypoint (`--source finney`, the default), records the state its features will read on a 300-block grid into `source_cache.sqlite` (`--snapshots <file>` moves it), and serves history from there. Until it holds a day, history features are neutral (a 1-day incentive change of 0, the chain's own prune rule), so a fresh miner is weaker for its first day and a half but commits every round; `--seed-snapshots validator.sqlite` skips most of that. A slot the strategy cannot compute falls back to the baseline, then to the warm-up forecast. `--source archive` also reads the archive for blocks still missing and leaves it alone for ten minutes after a refusal. A miner started more than 200 blocks into a round commits from the next one; its dry run waits for that open.
 
 ```sh
 uv run python neurons/miner.py --netuid <NETUID> --hotkey-ss58 <HOTKEY_SS58> --dry-run
 uv run python neurons/validator.py --netuid <NETUID> --dry-run --once
 ```
 
-Flags fall back to the environment variables `NETWORK` (host chain, default `test`), `SOURCE` (the chain being forecast, default `archive`), `NETUID`, `WALLET` and `HOTKEY`. Miner strategies: `persistence` (submits the baseline; expected weight 0), `trend` (the reference model: logistic prune risk on chain features, persistence quantiles for burn unless a trend is significant) and `lag-copy --copy-hotkey <SS58>` (a deliberate copier for the demo).
+Flags fall back to the environment variables `NETWORK` (host chain, default `test`), `SOURCE` (the chain being forecast: default `finney` plus snapshots for miners, `archive` for validators, which record their own snapshots either way), `NETUID`, `WALLET` and `HOTKEY`. Miner strategies: `persistence` (submits the baseline; expected weight 0), `trend` (the reference model: logistic prune risk on chain features, persistence quantiles for burn unless a trend is significant) and `lag-copy --copy-hotkey <SS58>` (a deliberate copier for the demo).
 
 **Localnet.** `uv run python scripts/localnet_e2e.py` runs the whole subnet on a real local subtensor chain, from a fresh container to on-chain weights, in about 31 minutes. It uses drand-sealed commitments, the real neuron processes, commit-reveal weights, and the backtest's mainnet panels replayed as the source. The honest model ends with incentive 1.0; persistence, the copier, the lazy miner and the replayer end with 0. The output and every difference from testnet are in [docs/LOCALNET_RUN.md](docs/LOCALNET_RUN.md).
 
@@ -253,7 +253,7 @@ src/forecast/
   prune_model.py  prune-risk features and a pure-Python logistic regression
   host.py         Commitments, Uids and Owner reads; set_commitment; SetWeights
   source.py       mainnet reads with an SQLite cache and archive backoff
-  snapshots.py    validator-owned source snapshots: resolution from a lite node
+  snapshots.py    source snapshots from a lite node: validator resolution, miner features
   recompute.py    rebuild a round's score table from host data and a snapshot set
   board.py        the public board: consensus odds, leaderboard, hashes, reliability
   store.py        validator SQLite cache, pinned to one registry hash
@@ -268,12 +268,12 @@ docs/             MECHANISM.md, TESTNET.md, PITCH.md, SUBMISSION.md, JUDGING.md
 
 ## Status and what is next
 
-Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 387 tests pass, and ruff and strict pyright are clean.
+Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 397 tests pass, and ruff and strict pyright are clean.
 
 Not done yet, stated plainly:
 
 - **Testnet netuid**, live evidence and the demo video.
-- **The validator no longer needs an archive** (it records its own snapshots from a lite node), but the reference miner's strategies still read history, so a miner on the public archive can hit its `budget_exhausted` limit.
+- **A fresh miner is weaker for its first day and a half.** Miners and validators run on a lite node and their own snapshots, so the public archive's `budget_exhausted` limit no longer stops either; until a miner's snapshots hold a day, its history features are neutral (seeding from a validator's store skips most of that).
 - **Forced prunes on mainnet.** Admission prices them out, but at today's 0.0005 TAO burns that leaves few prune instances once a host pays real emission: about a quarter (1 day) and a sixth (7 days) at 1 TAO/day, almost none at the median subnet (MECHANISM.md 5.9). It is a frontier with a plan: the mainnet registry starts at 1 TAO a day, admission tightens as host emission grows, and `backtest/admission.py` re-measures coverage from the burn data in `backtest/data`.
 - **Coverage.** Each prune slot is one UID. The shipped registries draw at most 160 probability slots and 8 quantile slots a round (a 495-byte payload in one 960-byte field), so prune instances are the UIDs nearest the prune line on the largest full subnets, not every UID on the network. Covering more means a larger field budget or splitting the payload across the 3 commitment fields the chain allows.
 - **A stronger reference miner.** The shipped model is a logistic regression on 12 features, the light version of the backtest's gradient boosting. It earns +0.22 in the replay; the backtest's gradient boosting suggests a dedicated miner can do much better.

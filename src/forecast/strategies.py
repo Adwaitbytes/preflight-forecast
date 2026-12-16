@@ -48,7 +48,8 @@ class Trend:
     """AR(1) on horizon changes plus residual quantiles for quantities, used only when the
     slope is significant (else the baseline); for prune risk, a
     logistic model on chain features (`forecast.prune_model`) refitted once a day on the
-    trailing history, falling back to a shrunk subnet-level rate until it has data."""
+    trailing history, falling back to a shrunk subnet-level rate until it has data, and
+    to the chain's own rule (`Prune.warmup`) while it has no history at all."""
 
     name = "trend"
 
@@ -68,7 +69,9 @@ class Trend:
         self.min_training_rows = min_training_rows
         self.max_training_rows = max_training_rows
         self._rows: dict[tuple[str, int, str], tuple[list[float], bool] | None] = {}
-        self._models: dict[tuple[str, int], Logistic | None] = {}
+        # (model, block it was fitted at): a missing model is refitted at the next block, so
+        # a miner warming up its snapshots gets one as soon as the history holds enough.
+        self._models: dict[tuple[str, int], tuple[Logistic | None, int]] = {}
 
     def forecast(self, family: TargetFamily, view: SourceView, instance: Instance, now: int) -> Slot:
         if isinstance(family, ContinuousFamily):
@@ -133,7 +136,8 @@ class Trend:
         """The model for the day `now` falls in, trained only on outcomes known by `now`."""
         day = now // BLOCKS_PER_DAY
         key = (family.id, day)
-        if key not in self._models:
+        cached = self._models.get(key)
+        if cached is None or (cached[0] is None and cached[1] != now):
             step = family.registry.delta_blocks
             samples = max(1, family.registry.history_blocks // step)
             rows: list[list[float]] = []
@@ -154,8 +158,8 @@ class Trend:
                     model = fit_logistic(rows, labels)
                 except ArithmeticError:
                     model = None
-            self._models[key] = model
-        return self._models[key]
+            self._models[key] = (model, now)
+        return self._models[key][0]
 
     def _prune(self, family: Prune, view: SourceView, instance: Instance, now: int) -> Slot:
         model = self._model(family, view, now)
@@ -164,6 +168,8 @@ class Trend:
             return Prob(p=min(max(model.predict(x), 0.01), 0.99))
         history = family.history(view, now)
         pooled = [p for _, bucket, p in history if bucket == instance.bucket]
+        if not pooled:
+            return family.warmup(view, instance, now)
         own = [p for netuid, bucket, p in history if netuid == instance.netuid and bucket == instance.bucket]
         base = (sum(pooled) + 1) / (len(pooled) + 2)
         rate = (sum(own) + self.prior_weight * base) / (len(own) + self.prior_weight)

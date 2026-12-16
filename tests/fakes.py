@@ -6,7 +6,7 @@ import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
-from forecast.source import NeuronState, SubnetNeurons, SubnetState
+from forecast.source import NeuronState, SourceView, SubnetNeurons, SubnetState
 
 
 @dataclass
@@ -78,3 +78,42 @@ def neurons(netuid: int, block: int, rows: list[NeuronState], price: float = 0.0
     return SubnetNeurons(
         netuid=netuid, block=block, tempo=359, immunity_period=100, price_tao=price, neurons=tuple(rows)
     )
+
+
+LITE_STATE = 256
+
+
+class LiteNode:
+    """A lite node over a world: state for the last 256 blocks only. Any older read is a
+    test failure, which proves the validator never needs an archive."""
+
+    def __init__(self, inner: SourceView, keep: int = LITE_STATE) -> None:
+        self.inner = inner
+        self.keep = keep
+
+    def _check(self, block: int) -> None:
+        head = self.inner.head()
+        if block > head or head - block > self.keep:
+            raise AssertionError(f"lite node asked for block {block} at head {head}")
+
+    def head(self) -> int:
+        return self.inner.head()
+
+    def timestamp(self, block: int) -> float:
+        self._check(block)
+        return self.inner.timestamp(block)
+
+    def block_at_or_after(self, timestamp: float) -> int:
+        raise AssertionError("a lite node has no time index; SnapshotSource searches its window")
+
+    def subnets(self, block: int) -> Mapping[int, SubnetState] | None:
+        self._check(block)
+        return self.inner.subnets(block)
+
+    def burn(self, netuid: int, block: int) -> int | None:
+        self._check(block)
+        return self.inner.burn(netuid, block)
+
+    def neurons(self, netuid: int, block: int) -> SubnetNeurons | None:
+        self._check(block)
+        return self.inner.neurons(netuid, block)

@@ -93,6 +93,12 @@ class TargetFamily(ABC):
         del view, instance, cutoff
         return None
 
+    def warmup(self, view: SourceView, instance: Instance, block: int) -> Slot:
+        """A forecast from state at `block` alone, for a miner whose snapshots do not yet
+        hold the history the baseline needs. None when even that state is missing."""
+        del view, instance, block
+        return None
+
     # --- snapshots (validator-owned state, no archive) -----------------------------------
 
     def snapshot_blocks(self, low: int, high: int) -> list[int]:
