@@ -43,6 +43,7 @@ from forecast.sim.actors import PointGuess
 from forecast.snapshots import (
     DEFAULT_REACH,
     DEFAULT_WINDOW,
+    HEAD_TTL_S,
     SnapshotSet,
     SnapshotSource,
     Snapshotter,
@@ -218,6 +219,7 @@ def source_view(
         tolerance=args.snapshot_tolerance,
         reach=args.state_reach,
         archive=archive,
+        head_ttl_s=HEAD_TTL_S,
     )
     return source, miner_snapshotter(source, families)
 

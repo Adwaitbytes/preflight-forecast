@@ -311,3 +311,24 @@ def test_the_watchdog_ends_a_loop_hung_on_a_lost_request() -> None:
     assert not watchdog.check() and not exits  # beating: never ends a slow but live loop
     now[0] = 1_200.0
     assert watchdog.check() and exits == [STALLED_EXIT]
+
+
+def test_a_running_neuron_asks_the_node_for_its_head_once_per_block() -> None:
+    class Counting(FnSource):
+        heads: int = 0
+
+        def head(self) -> int:
+            self.heads += 1
+            return super().head()
+
+    live = Counting(subnets_fn=lambda block: {1: subnet(1, 10**12)}, head_block=1_000)
+    now = [0.0]
+    source = SnapshotSource(
+        live, SnapshotSet(sqlite3.connect(":memory:")), window=200, head_ttl_s=6.0, clock=lambda: now[0]
+    )
+    for block in range(900, 950):
+        source.subnets(block)
+    assert live.heads == 1
+    now[0] = 6.0
+    source.subnets(990)
+    assert live.heads == 2

@@ -54,6 +54,8 @@ DEFAULT_REACH = 7_200
 # Points older than the window the snapshotter backfills per step: each costs a few slow
 # reads, and a miner near its cutoff must not stall behind a day of them.
 BACKFILL_PER_STEP = 1
+# How long a running neuron reuses the live head it last read: under one block.
+HEAD_TTL_S = 6.0
 # After a failed archive read, serve snapshots alone for this long before trying it again:
 # a metered archive that refuses one read refuses the next hundred too.
 ARCHIVE_COOLDOWN_S = 600.0
@@ -255,6 +257,7 @@ class SnapshotSource:
         reach: int = 0,
         archive: SourceView | None = None,
         archive_cooldown_s: float = ARCHIVE_COOLDOWN_S,
+        head_ttl_s: float = 0.0,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if window < 0:
@@ -272,6 +275,10 @@ class SnapshotSource:
         self.archive_cooldown_s = archive_cooldown_s
         self._clock = clock
         self._archive_resumes = 0.0
+        # Every unrecorded read needs the live head; on a lossy link each ask is a slow
+        # round trip, and a build makes hundreds. The head moves once per block (12 s).
+        self.head_ttl_s = head_ttl_s
+        self._head: tuple[float, int] | None = None
         self._memo: dict[tuple[str, int, int], Any] = {}
         self.live_reads = 0
         self.near_reads = 0
@@ -281,9 +288,20 @@ class SnapshotSource:
 
     def head(self) -> int:
         if self.live is not None:
-            return self.live.head()
+            return self._live_head()
         latest = self.snapshots.latest_block()
         return 0 if latest is None else latest
+
+    def _live_head(self) -> int:
+        live = self.live
+        if live is None:
+            raise RuntimeError("no live node to ask for its head")
+        now = self._clock()
+        if self._head is not None and now - self._head[0] < self.head_ttl_s:
+            return self._head[1]
+        head = live.head()
+        self._head = (now, head)
+        return head
 
     @contextmanager
     def exact(self) -> Generator[None]:
@@ -362,7 +380,7 @@ class SnapshotSource:
         stored = self.snapshots.get(kind, netuid, block)
         if stored is not _MISSING:
             return self._remember(key, decode(stored))
-        head = self.live.head() if self.live is not None else None
+        head = self._live_head() if self.live is not None else None
         if self.live is not None and head is not None and 0 <= head - block <= self.window:
             value = live(self.live)
             self.live_reads += 1
@@ -412,7 +430,7 @@ class SnapshotSource:
         return value
 
     def timestamp(self, block: int) -> float:
-        return self._timestamp(block, None if self.live is None else self.live.head())
+        return self._timestamp(block, None if self.live is None else self._live_head())
 
     def _timestamp(self, block: int, head: int | None) -> float:
         """The time of `block`, readable live when it is within the window of `head`. A
@@ -447,7 +465,7 @@ class SnapshotSource:
             return int(stored)
         if self.live is None:
             return self._archived_block_at(key, timestamp, f"no source block recorded for time {timestamp:.3f}")
-        head = self.live.head()
+        head = self._live_head()
         start = head
         if self._timestamp(head, start) < timestamp:
             raise SourceBehind(f"source head {head} is still before time {timestamp:.3f}")

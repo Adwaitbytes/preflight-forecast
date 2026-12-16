@@ -21,7 +21,13 @@ from pathlib import Path
 from forecast import cli
 from forecast.drand import DrandTimelock
 from forecast.host import BittensorHost
-from forecast.snapshots import DEFAULT_REACH, DEFAULT_WINDOW, SnapshotSource, Snapshotter
+from forecast.snapshots import (
+    DEFAULT_REACH,
+    DEFAULT_WINDOW,
+    HEAD_TTL_S,
+    SnapshotSource,
+    Snapshotter,
+)
 from forecast.source import connection_lost
 from forecast.store import Store
 from forecast.validator import Validator, ValidatorConfig, format_table
@@ -71,7 +77,9 @@ def main() -> int:
     source = cli.source_view(parser, args, host=host, host_client=host_client, loaded=loaded)
     recording: SnapshotSource | None = None
     if not args.no_snapshots:
-        recording = SnapshotSource(source, store.snapshots, window=args.state_window, reach=args.state_reach)
+        recording = SnapshotSource(
+            source, store.snapshots, window=args.state_window, reach=args.state_reach, head_ttl_s=HEAD_TTL_S
+        )
         source = recording
     validator = Validator(
         ValidatorConfig(
