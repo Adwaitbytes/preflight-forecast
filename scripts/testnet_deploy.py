@@ -1,6 +1,8 @@
 """Preflight Forecast on the Bittensor testnet: deploy, run in the background, read back.
 
     uv run python scripts/testnet_deploy.py deploy    # subnet, keys, registrations, registry hash
+    uv run python scripts/testnet_deploy.py redeploy --template registry/testnet_v2.json --out run/registry_v2.json
+                                                      # a new registry and genesis, nothing re-registered
     uv run python scripts/testnet_deploy.py start     # validator and 4 miners under nohup
     uv run python scripts/testnet_deploy.py status    # chain and validator state now
     uv run python scripts/testnet_deploy.py stop      # stop the background neurons
@@ -288,24 +290,56 @@ def deploy() -> None:
 
     # 6. The registry: genesis a few blocks ahead, its hash committed by the owner hotkey.
     if "registry_sha256" not in state:
-        genesis = int(client.block) + GENESIS_LEAD
-        data = load_registry(TEMPLATE).registry.model_dump(mode="json")
-        data.update(genesis_block=genesis, name=f"preflight-forecast testnet demo (netuid {netuid})")
-        raw = json.dumps(data, indent=2).encode()
-        loaded = parse_registry(raw)
-        (RUN / "registry.json").write_bytes(raw)
-        ok("commit the registry hash", client.submit_call(
-            bt.calls.Commitments.set_commitment(netuid=netuid, info={"fields": [{"Sha256": "0x" + loaded.hex}]}),
-            owner, signer="hotkey"))
-        state.update(genesis=genesis, registry_sha256=loaded.hex)
-        save_state(state)
+        publish_registry(client, owner, netuid, state, TEMPLATE, RUN / "registry.json", "demo")
+    wait_for_registry(client, netuid, state)
+    state["spent_tao"] = round(budget.spent(), 6)
+    save_state(state)
+    say(f"deploy done; spent {state['spent_tao']} tTAO of {BUDGET_TAO}")
+
+
+def publish_registry(
+    client: Any, owner: Any, netuid: int, state: dict[str, Any], template: Path, out: Path, label: str
+) -> None:
+    """Write `template` with a genesis GENESIS_LEAD blocks ahead to `out`, and commit its
+    hash from the owner hotkey: the commitment fee is the only spend."""
+    genesis = int(client.block) + GENESIS_LEAD
+    data = load_registry(template).registry.model_dump(mode="json")
+    data.update(genesis_block=genesis, name=f"preflight-forecast testnet {label} (netuid {netuid})")
+    raw = json.dumps(data, indent=2).encode()
+    loaded = parse_registry(raw)
+    out.write_bytes(raw)
+    ok("commit the registry hash", client.submit_call(
+        bt.calls.Commitments.set_commitment(netuid=netuid, info={"fields": [{"Sha256": "0x" + loaded.hex}]}),
+        owner, signer="hotkey"))
+    state.update(genesis=genesis, registry_sha256=loaded.hex)
+    save_state(state)
+
+
+def wait_for_registry(client: Any, netuid: int, state: dict[str, Any]) -> None:
     host = BittensorHost(client)
     wait_until(lambda: host.registry_hash(netuid, host.finalized()) == state["registry_sha256"],
                "the finalized registry hash", 300)
     say(f"registry {state['registry_sha256']} on chain; genesis block {state['genesis']}")
-    state["spent_tao"] = round(budget.spent(), 6)
-    save_state(state)
-    say(f"deploy done; spent {state['spent_tao']} tTAO of {BUDGET_TAO}")
+
+
+def redeploy(template: Path, out: Path) -> None:
+    """Move the running subnet to a new registry: a fresh genesis and its hash on chain.
+    Nothing is registered again; the neurons pick it up when relaunched on `out`, with a
+    fresh validator store (a store pins the registry hash it started with)."""
+    client = connect()
+    state = load_state()
+    if "netuid" not in state:
+        raise DeployError("run deploy first")
+    netuid = int(state["netuid"])
+    owner = wallet(FUNDER, OWNER_HOTKEY)
+    funder = free_tao(client, wallet(FUNDER, VALIDATOR_HOTKEY).coldkeypub.ss58_address)
+    say(f"testnet head {client.block}; funder balance {funder:.4f} tTAO")
+    state.setdefault("previous_registries", []).append(
+        {"genesis": state.get("genesis"), "registry_sha256": state.get("registry_sha256")})
+    publish_registry(client, owner, netuid, state, template, out, template.stem.removeprefix("testnet_"))
+    wait_for_registry(client, netuid, state)
+    spent = funder - free_tao(client, wallet(FUNDER, VALIDATOR_HOTKEY).coldkeypub.ss58_address)
+    say(f"redeploy done; the commitment cost {spent:.6f} tTAO")
 
 
 def start() -> None:
@@ -390,9 +424,14 @@ def status() -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["deploy", "start", "status", "stop"])
+    parser.add_argument("command", choices=["deploy", "redeploy", "start", "status", "stop"])
+    parser.add_argument("--template", type=Path, default=TEMPLATE, help="redeploy: the registry to move to")
+    parser.add_argument("--out", type=Path, default=RUN / "registry.json", help="redeploy: where its deployed copy goes")
     args = parser.parse_args()
-    {"deploy": deploy, "start": start, "status": status, "stop": stop}[args.command]()
+    if args.command == "redeploy":
+        redeploy(args.template, args.out)
+    else:
+        {"deploy": deploy, "start": start, "status": status, "stop": stop}[args.command]()
     return 0
 
 

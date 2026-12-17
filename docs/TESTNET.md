@@ -210,3 +210,22 @@ preflight doctor <MINER_HOTKEY_SS58> --netuid <NETUID> --network test
 | Weights rejected for their version | the validator's `version_key` is older than `weights_version` | update the validator |
 | `sudo set` rejected | rate limit, freeze window or out-of-range value | wait one tempo; dry-run; `btcli explain <code>` |
 | Any failed transaction | | `preflight tx "<error text>" --network test` |
+
+## 12. Moving a running subnet to a new registry (netuid 726, registry v2, 17 December 2026)
+
+**Why.** The first registry (`testnet_demo.json`: 12-hour prunes on the 5 full subnets with the most pool TAO) drew 280 resolved prune instances and none was pruned: those subnets had no registrations in the last day. B1 sat near 0.01 and nothing could beat it, so honest skill was 0 by construction and the owner burned every weight. Replaying that exact rule on the 90-day mainnet panel gives the same answer (2.2% event rate, reference miner −0.17). The lesson: check the event rate of the instance rule on recent data before going live, not only the model's skill on a convenient universe.
+
+**What v2 changes** (`registry/testnet_v2.json`): one family, `prune_24h`, with `select: churn`. At each open it ranks the 20 full subnets with the most pool TAO by how many UIDs registered over the last day, keeps the 10 with the most (at least one registration each; ties by pool TAO), and asks about the 8 UIDs first in each one's pruning order. Burn is dropped: on these subnets it was flat and the reference miner sent B1 anyway. Rounds stay 300 blocks; history stays 1 day, so a lite node can still record it.
+
+**Validated before deploying.** `uv run python backtest/testnet_v2.py registry/testnet_v2.json` replays the rule with the miners' and validator's own code on the panel. Over 11 weekly windows the event rate is 22.3% (17.9 to 30.1% by week), the reference miner scores +0.349 ± 0.076 (worst week +0.274), persistence −0.430, the lag copier −0.257 and the lazy miner −1.000. Every rule tried is in `backtest/results/testnet_v2.md`.
+
+**The switch, with no new registrations:**
+
+```bash
+uv run python scripts/testnet_deploy.py redeploy --template registry/testnet_v2.json --out run/registry_v2.json
+# a genesis 30 blocks ahead and the new hash committed by the owner hotkey (only the commitment fee)
+```
+
+Then relaunch every neuron on `registry_v2.json`, the validator on a **fresh store** (`validator_v2.sqlite`; a store pins the registry hash it started with) seeded with the old store's recorded chain state, and the miners on new snapshot files seeded from it. `run/supervise.sh` holds the arguments; it reads them once, so restart the supervisor itself (`python3 run/detach.py /bin/zsh run/supervise.sh`) after stopping the old loop.
+
+**What to expect.** Miners commit from round 1. B1 for the new subnets needs one day of history plus one 1-day horizon recorded by the fresh store, so v2's first scored instances resolve about two days after genesis (block 8,680,918), and the burn-in (`N_MIN` = 3 rounds) follows within hours.

@@ -189,7 +189,7 @@ cd preflight-forecast
 uv sync
 ```
 
-**Checks.** 397 tests pass, and ruff and strict pyright are clean (16 December 2026).
+**Checks.** 418 tests pass, and ruff and strict pyright are clean (17 December 2026).
 
 ```sh
 uv run ruff check
@@ -229,12 +229,21 @@ Flags fall back to the environment variables `NETWORK` (host chain, default `tes
 |---|---|
 | Network | Bittensor testnet (`wss://test.finney.opentensor.ai:443`) |
 | **NETUID** | **726** (live since block 8,665,276, 15 Dec 2026) |
-| Registry | `registry/testnet_726.json` (made from the `testnet_demo.json` template), SHA-256 `fc7bc8cf...c3fce8` committed on chain by the owner hotkey; round genesis at block 8,669,099 |
-| Horizon | 12 hours, so testnet scores resolve within a day (a demo setting; production uses 1 and 7 days) |
+| Registry | **v2** since 17 Dec 2026: `registry/testnet_726_v2.json` (from the `testnet_v2.json` template), SHA-256 `89f530dd...d78eb9` committed on chain by the owner hotkey; round genesis at block 8,680,918. v1 (`testnet_726.json`, `fc7bc8cf...c3fce8`, genesis 8,669,099) ran rounds 1 to 39 |
+| Target | 1-day prune risk, 80 instances a round: the 8 UIDs first in the pruning order on the 10 subnets with the most registrations over the last day, among the 20 full subnets with the most pool TAO. Rounds are 300 blocks (about an hour) |
 | Neurons | UID 1 validator, UID 2 reference-model miner, UID 3 persistence (baseline copier), UID 4 lag copier, UID 5 lazy miner, each miner on its own coldkey |
-| Cost | 1.0 tTAO lock and 0.85 tTAO for registrations, funding and validator stake |
+| Cost | 1.0 tTAO lock and 0.85 tTAO for registrations, funding and validator stake; moving to v2 cost only the commitment fee |
 
-Deployed with `scripts/testnet_deploy.py` (`deploy`, `start`, `status`, `stop`). To run your own miner on it, follow [docs/MINING.md](docs/MINING.md). The scores table and on-chain weights are added here as rounds resolve.
+**Why v2, a lesson stated plainly.** v1 asked about 12-hour prunes on the 5 subnets with the most pool TAO. Those subnets barely churn now: in its first 280 resolved prune instances **none was pruned**, so B1 sat near 0.01, could not be beaten, and the best possible honest skill was 0. Its last table before the switch: persistence and the lazy miner at 0.000 (pooled as near-duplicates), the lag copier at −0.67, the reference miner at −0.39 (coverage 0.67 after network stalls), no miner eligible, the owner burning the emission. Replaying v1's exact rule on the 90-day mainnet panel reproduces it: a 2.2% event rate and honest skill −0.17. v2 was validated offline on the same panel before it went live (`backtest/testnet_v2.py`, results in [`backtest/results/testnet_v2.md`](backtest/results/testnet_v2.md)), scoring four miners with the validator's own engine over 11 weekly windows:
+
+| Registry | Event rate | Reference miner | Persistence | Lag copier | Lazy |
+|---|---|---|---|---|---|
+| v1 rule (12 h, top 5 by pool × 8) | 2.2% | −0.170 ± 0.328 | −0.062 | −0.243 | −1.000 |
+| **v2 (24 h, churn: 10 of top 20 × 8)** | **22.3%** (17.9–30.1% by week) | **+0.349 ± 0.076** (worst week +0.274) | −0.430 | −0.257 | −1.000 |
+
+Skill is against the engine's chosen baseline, which was B2 (the lagged median of the three forecasting miners) in every v2 week, which is why copying B1 now scores below zero. A fresh v2 store has to record a day of history plus one 1-day horizon before B1 exists for the new subnets, so v2's first scores appear about two days after its genesis.
+
+Deployed with `scripts/testnet_deploy.py` (`deploy`, `redeploy`, `start`, `status`, `stop`). To run your own miner on it, follow [docs/MINING.md](docs/MINING.md). The scores table and on-chain weights are added here as rounds resolve.
 
 ## Repo map
 
@@ -270,7 +279,7 @@ docs/             MECHANISM.md, TESTNET.md, PITCH.md, SUBMISSION.md, JUDGING.md
 
 ## Status and what is next
 
-Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 397 tests pass, and ruff and strict pyright are clean.
+Working today, all written in this repo during the hackathon: the miner and validator entry points, timelock sealing, admission checks, the three target plugins, the scoring engine, weights with the owner burn, the simulator and the backtest. The registries follow the backtest (prune first, BETA 15, a 7-day window). 418 tests pass, and ruff and strict pyright are clean.
 
 Not done yet, stated plainly:
 

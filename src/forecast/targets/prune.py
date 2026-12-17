@@ -1,6 +1,8 @@
 """prune: will the hotkey holding a UID lose it within the horizon?
 
-Instances, fixed at O_r: on the full subnets with the most pool TAO, the `per_subnet`
+Instances, fixed at O_r: on the full subnets with the most pool TAO (or, with
+`select: churn`, the most registrations over the last `churn_days` among the `candidates`
+with the most pool TAO), the `per_subnet`
 UIDs a new registration replaces first, in the chain's pruning order
 (`get_neuron_to_prune`): neither immune nor the owner's, lowest emission first, incentive
 then uid breaking ties. Their position in that order is the instance's bucket.
@@ -45,14 +47,33 @@ def prune_order(state: SubnetNeurons, block: int) -> list[NeuronState]:
     )
 
 
+def registrations(state: SubnetNeurons, block: int, window: int) -> int:
+    """UIDs whose current holder registered in the `window` blocks up to `block`."""
+    return sum(1 for n in state.neurons if 0 <= block - n.block_at_registration < window)
+
+
 class Prune(ProbabilityFamily):
     def __init__(self, spec: FamilySpec, registry: Registry, exclude: frozenset[int]) -> None:
         super().__init__(spec, registry, exclude)
         self._history: dict[int, list[tuple[int, int, bool]]] = {}
 
+    def subnets(self, view: SourceView, block: int) -> list[int]:
+        """The subnets drawn from at `block`, in instance order."""
+        if self.spec.select == "pool":
+            return universe(view, block, self.spec.subnets, self.exclude, where=_full)
+        pool = universe(view, block, self.spec.candidates, self.exclude, where=_full)
+        window = round(self.spec.churn_days * BLOCKS_PER_DAY)
+        churn: list[tuple[int, int]] = []
+        for rank, netuid in enumerate(pool):
+            state = view.neurons(netuid, block)
+            count = 0 if state is None else registrations(state, block, window)
+            if count > 0:
+                churn.append((-count, rank))
+        return [pool[rank] for _, rank in sorted(churn)[: self.spec.subnets]]
+
     def instances(self, view: SourceView, open_block: int) -> list[Instance]:
         out: list[Instance] = []
-        for netuid in universe(view, open_block, self.spec.subnets, self.exclude, where=_full):
+        for netuid in self.subnets(view, open_block):
             state = view.neurons(netuid, open_block)
             if state is None:
                 continue

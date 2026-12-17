@@ -29,7 +29,7 @@ def minimal(**overrides: Any) -> dict[str, Any]:
     return data
 
 
-@pytest.mark.parametrize("name", ["testnet.json", "v1.json"])
+@pytest.mark.parametrize("name", ["testnet.json", "v1.json", "testnet_demo.json", "testnet_v2.json"])
 def test_shipped_registries_load(name: str) -> None:
     loaded = load_registry(ROOT / "registry" / name)
     assert loaded.sha256 == hashlib.sha256((ROOT / "registry" / name).read_bytes()).digest()
@@ -84,7 +84,7 @@ def test_missing_file_is_a_registry_error(tmp_path: Path) -> None:
         load_registry(tmp_path / "absent.json")
 
 
-@pytest.mark.parametrize("name", ["testnet.json", "v1.json"])
+@pytest.mark.parametrize("name", ["testnet.json", "v1.json", "testnet_demo.json", "testnet_v2.json"])
 def test_shipped_registries_fit_one_sealed_field(name: str) -> None:
     """Admission rule A5: the whole registry fits the 960-byte timelock field."""
     from forecast import codec
@@ -106,3 +106,13 @@ def test_shipped_registries_follow_the_backtest() -> None:
     assert set(weights) == {"prune_7d", "prune_1d", "burn_avg_1d"}
     assert registry.beta == 15.0
     assert registry.window_rounds * registry.delta_blocks == 7 * 7_200  # a 7-day window
+
+
+def test_testnet_v2_draws_daily_prunes_where_seats_change_hands() -> None:
+    """The live 12-hour demo drew no prune in its first 240 instances; v2 asks a day ahead
+    on the subnets with registrations (backtest/testnet_v2.py validated it offline)."""
+    registry = load_registry(ROOT / "registry" / "testnet_v2.json").registry
+    (spec,) = registry.enabled
+    assert (spec.family, spec.horizon_s, spec.select) == ("prune", 86_400, "churn")
+    assert (spec.subnets, spec.per_subnet, spec.candidates, spec.churn_days) == (10, 8, 20, 1.0)
+    assert registry.delta_blocks == 300 and registry.history_days == 1.0

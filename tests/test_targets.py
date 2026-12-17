@@ -165,6 +165,45 @@ def test_prune_instances_are_the_weakest_non_immune_uids_on_full_subnets() -> No
     assert all(i.netuid == 1 for i in drawn)  # subnet 2 is not full
 
 
+def churn_world() -> FnSource:
+    """Four full subnets by pool TAO 1 > 2 > 3 > 4, plus the host. At block 10,000 subnet 1
+    has no registration in the last day, 2 and 3 have one each, 4 has two (one of them
+    a day and more ago, which does not count)."""
+    registered = {1: [0, 0], 2: [0, 9_500], 3: [0, 9_000], 4: [9_990, 9_100, 2_000], HOST: [9_999, 9_999]}
+
+    def rows(netuid: int, block: int) -> SubnetNeurons:
+        return neurons(
+            netuid, block, [neuron(uid, f"h{netuid}-{uid}", float(uid), registered=at) for uid, at in enumerate(registered[netuid])]
+        )
+
+    subnets = {n: subnet(n, tao=1_000 - n) for n in (1, 2, 3, 4)} | {HOST: subnet(HOST, tao=10**9)}
+    return FnSource(subnets_fn=lambda b: subnets, neurons_fn=rows)
+
+
+def churn_prune(**spec: object) -> Prune:
+    fields: dict[str, object] = {
+        "id": "prune", "family": "prune", "weight": 1, "horizon_s": 86400, "transform": "identity",
+        "subnets": 2, "per_subnet": 1, "select": "churn", "candidates": 4,
+    }
+    reg = registry(families=[fields | spec])
+    return family(Prune, 0, reg)
+
+
+def test_churn_selection_ranks_by_recent_registrations_then_pool_tao() -> None:
+    view = churn_world()
+    assert churn_prune().subnets(view, 10_000) == [4, 2]  # 2 beats 3 on pool TAO
+    assert churn_prune(subnets=5).subnets(view, 10_000) == [4, 2, 3]  # 1 has no churn
+    assert churn_prune(candidates=2).subnets(view, 10_000) == [2]  # only the top 2 by pool
+    assert churn_prune(churn_days=0.1).subnets(view, 10_000) == [2, 4]  # 720 blocks back: one each
+    assert [i.netuid for i in churn_prune().instances(view, 10_000)] == [4, 2]
+
+
+def test_pool_selection_is_the_default() -> None:
+    prune = churn_prune(select="pool")
+    assert prune.subnets(churn_world(), 10_000) == [1, 2]
+    assert registry().families[2].select == "pool"
+
+
 def test_prune_resolves_against_the_cutoff_holder() -> None:
     prune = family(Prune, 2)
     inst = prune.instances(prune_world(None), 1_000)[0]

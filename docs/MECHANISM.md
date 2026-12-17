@@ -709,6 +709,19 @@ The miner (`neurons/miner.py`, `src/forecast/miner.py`) takes a `--strategy`; th
 | history for baselines | 30 days | 30 days |
 | payload cap | 960 inner bytes | same |
 
+### 7.3 The live testnet registry (netuid 726)
+
+The table above is the design. The live testnet runs a smaller registry, and changed once:
+
+| | v1 (`testnet_726.json`, 15 to 17 Dec 2026) | v2 (`testnet_726_v2.json`, from 17 Dec 2026) |
+|---|---|---|
+| families | `prune_12h` 0.9, `burn_avg_12h` 0.1 | `prune_24h` 1.0 |
+| instances | 8 UIDs first in the pruning order on the 5 full subnets with the most pool TAO | 8 UIDs first in the pruning order on the 10 subnets with the most registrations over the last day (`select: churn`, `churn_days` 1), among the 20 full subnets with the most pool TAO (`candidates`) |
+| `DELTA`, `W`, history | 300 blocks, 24 rounds, 1 day | same |
+| genesis | block 8,669,099 | block 8,680,918 |
+
+**Why it changed.** v1 resolved 280 prune instances and none was pruned. With no events, B1 is about 0.01 and is the best possible forecast, so the best skill anyone could reach was 0 and the mechanism correctly paid nobody (the owner burned the emission; persistence and the lazy miner sat at 0, the lag copier at −0.67). Replaying v1's rule on the 90-day panel gives a 2.2% event rate and honest skill −0.17: the richest subnets no longer churn. The rule that picks instances must follow registrations, not money. Choosing only the heaviest-churn subnets fails the other way (event rate above 55%, honest skill about +0.07), so v2 takes the 10 most-churning of the 20 richest. Replayed with the engine over 11 weekly windows it gives a 22.3% event rate, reference miner +0.349 ± 0.076 (worst week +0.274), persistence −0.430, lag copier −0.257, lazy −1.000 (`backtest/testnet_v2.py`, `backtest/results/testnet_v2.md`). The ranking is deterministic (registration count, then pool TAO rank) and reads only the neuron tables the validator already snapshots, so it needs no archive.
+
 ---
 
 ## 8. Economics beyond emissions

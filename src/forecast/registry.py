@@ -21,6 +21,8 @@ from .protocol import Model, QuantileLevel, TargetId
 from .rounds import RoundSchedule
 
 FamilyName = Literal["burn_avg", "pay_per_seat", "prune"]
+# How a prune family picks its subnets: the most pool TAO, or the most recent registrations
+Selection = Literal["pool", "churn"]
 Transform = Literal["log", "identity"]
 PositiveFloat = Annotated[float, Field(gt=0.0, allow_inf_nan=False)]
 NonNegativeFloat = Annotated[float, Field(ge=0.0, allow_inf_nan=False)]
@@ -47,6 +49,12 @@ class FamilySpec(Model):
     subnets: Annotated[int, Field(ge=1, le=64)] = 8
     # prune only: how many UIDs per subnet, lowest emission first among non-immune ones
     per_subnet: Annotated[int, Field(ge=1, le=32)] = 1
+    # prune only: "churn" ranks full subnets by the UIDs registered over the last
+    # `churn_days` (only subnets with at least one), among the `candidates` with the most
+    # pool TAO, so instances sit where seats actually change hands
+    select: Selection = "pool"
+    candidates: Annotated[int, Field(ge=1, le=256)] = 32
+    churn_days: PositiveFloat = 1.0
     # eps_k of section 4.3: a floor on the baseline loss sum, in the family's loss units
     eps: PositiveFloat = 1e-6
     # L_max / Lbar_b of section 5.9: the worst single-instance loss over the baseline's
