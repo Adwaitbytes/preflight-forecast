@@ -1,6 +1,6 @@
 # HackQuest Checkpoint #2: Working Prototype
 
-Ready-to-paste text for the 2026 Bittensor Global Hackathon, Track 1 (Build a Subnet). Builder: Adwait Keshari (adwaitkeshari288@gmail.com, GitHub [Adwaitbytes](https://github.com/Adwaitbytes)). Replace the **TODO** before pasting.
+Ready-to-paste text for the 2026 Bittensor Global Hackathon, Track 1 (Build a Subnet). Builder: Adwait Keshari (adwaitkeshari288@gmail.com, GitHub [Adwaitbytes](https://github.com/Adwaitbytes)).
 
 ## Links
 
@@ -10,7 +10,7 @@ Ready-to-paste text for the 2026 Bittensor Global Hackathon, Track 1 (Build a Su
 | Testnet subnet | **netuid 726**, Bittensor testnet |
 | Live forecast board | https://adwaitbytes.github.io/preflight-forecast/board/ |
 | Prune Radar (the commodity, in users' hands) | https://preflight-lemon.vercel.app/radar |
-| Demo video | **TODO: demo video link** |
+| Demo video | https://youtu.be/Ro2p8ssaakQ |
 | Run a miner | https://github.com/Adwaitbytes/preflight-forecast/blob/main/docs/MINING.md |
 
 ## Short version (one paragraph)
@@ -26,7 +26,7 @@ What is proven: a 41-day mainnet backtest (7-day Brier skill +0.41, AUC 0.917), 
 ## What works now
 
 - **Testnet netuid 726, live since block 8,665,276 (15 December 2026).** The owner hotkey committed the registry's SHA-256 (`fc7bc8cf...c3fce8`, the file [`registry/testnet_726.json`](../registry/testnet_726.json)) on chain; round genesis is block 8,669,099. UID 1 is the validator; UIDs 2 to 5 are the reference-model miner, a persistence (baseline) miner, a lag copier and a lazy miner, each on its own coldkey. Rounds are 300 blocks (about an hour) with a 12-hour horizon so scores resolve within a day. Source: README "Testnet deployment".
-- **Registry v2 on netuid 726 since 17 December 2026, after an honest failure.** v1's 12-hour prunes on the 5 richest subnets drew 280 resolved instances and none was pruned, so the baseline (about 0.01) was unbeatable and honest skill was exactly 0: persistence and the lazy miner sat at 0, the lag copier at −0.67, the owner burned the emission. v2 (`registry/testnet_726_v2.json`, SHA-256 `89f530dd...d78eb9`, genesis block 8,680,918) asks about 1-day prunes on the 10 subnets with the most registrations over the last day, among the 20 full subnets with the most pool TAO. Before going live it was replayed on 90 days of mainnet with the miners' and validator's own code: 22.3% event rate, reference miner +0.349 ± 0.076 weekly skill (worst week +0.274), persistence −0.430, lag copier −0.257, lazy −1.000 ([backtest/results/testnet_v2.md](../backtest/results/testnet_v2.md)). Its first scores appear about two days after genesis, once a day of history and one horizon are recorded.
+- **Registry v2 on netuid 726 since 17 December 2026, after an honest failure.** v1's 12-hour prunes on the 5 richest subnets drew 280 resolved instances and none was pruned, so the baseline (about 0.01) was unbeatable and honest skill was exactly 0: persistence and the lazy miner sat at 0, the lag copier at −0.67, the owner burned the emission. v2 (`registry/testnet_726_v2.json`, SHA-256 `89f530dd...d78eb9`, genesis block 8,680,918) asks about 1-day prunes on the 10 subnets with the most registrations over the last day, among the 20 full subnets with the most pool TAO. Before going live it was replayed on 90 days of mainnet with the miners' and validator's own code: 22.3% event rate, reference miner +0.349 ± 0.076 weekly skill (worst week +0.274), persistence −0.430, lag copier −0.257, lazy −1.000 ([backtest/results/testnet_v2.md](../backtest/results/testnet_v2.md)). The neurons then went offline from 17 to 21 December and were restarted on 21 December, so its first scores are still to come: they need a day of history and one 1-day horizon.
 - **Miners commit on testnet.** A miner log reads `committed round 15 at head 8673449: Success`. Each commitment stays sealed until one round after the cutoff.
 - **Miner and validator** (`neurons/miner.py`, `neurons/validator.py`) on the bittensor 11.3 SDK. No axon. Both run on a lite node and record the mainnet state they need into their own store, so neither needs an archive. Both have `--dry-run`.
 - **The full mechanism**: drand timelock sealing with a hotkey binding tag, admission checks S1 to S6, three target families as plugins (7-day and 1-day prune risk, burn quantiles), ratio-of-sums Brier and pinball skill against the stronger of two free baselines, burn-in, coverage floor, significance gate, same-coldkey and near-duplicate pooling, softmax weights with commit-reveal, and the owner burning emission when nobody beats the baseline. Spec: [docs/MECHANISM.md](MECHANISM.md).
@@ -42,10 +42,10 @@ What is proven: a 41-day mainnet backtest (7-day Brier skill +0.41, AUC 0.917), 
 - **Forcing a prune does not pay.** An instance is admitted only if forcing it costs at least 3 times its marginal gain, a bound checked against the scoring engine (measured gain 41% to 79% of it). With admission on, a simulated rational forcer paid 3.30 TAO in burns and earned nothing extra. The honest cost is coverage: at 1 TAO a day of host miner emission about a quarter of 1-day and a sixth of 7-day prune instances are admitted, and almost none at the median subnet's 11.26 TAO a day. Sources: `scripts/manipulation_cost.py`, `scripts/manipulation_gain.py`, `scripts/forcer.py`, [MECHANISM.md](MECHANISM.md) 5.9.
 - **Engineering.** 418 tests, including property tests, pass; ruff and strict pyright are clean; CI runs all three on every push.
 
-## What is next before the 12 January final
+## What is next before the final (19 January 2027)
 
 - **Testnet scores and weights.** Let rounds resolve on netuid 726, then publish the skill table, on-chain weights and validator score hashes in the README, and rebuild the public board from the testnet validator's store.
 - **A second validator on testnet**, to show two validators committing the same score hash on a public chain, as they already do on localnet.
 - **Outside miners.** Invite people to mine with [docs/MINING.md](MINING.md), so the leaderboard is not only our own neurons.
-- **Demo video** and the final submission text ([docs/SUBMISSION.md](SUBMISSION.md)), targeted for 10 January 2027.
+- **Final submission text** ([docs/SUBMISSION.md](SUBMISSION.md)).
 - **Stated limits we keep visible:** the 7-day backtest rests on about one to two independent test weeks and needs a longer window; a fresh miner is weaker for its first day and a half while it records history; Preflight's next-epoch projection in the baseline and a `probation_1d` family are planned, not built.

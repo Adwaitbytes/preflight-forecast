@@ -1,6 +1,6 @@
 # HackQuest submission text
 
-Ready to paste into the 2026 Bittensor Global Hackathon form. Fill in the placeholder marked **TODO** before submitting (target: 10 January 2027; deadline 12 January 2027, 23:59 UTC+8).
+Ready to paste into the 2026 Bittensor Global Hackathon form. Deadline: 19 January 2027, 23:59 UTC+8.
 
 ## Project name
 
@@ -54,15 +54,13 @@ Preflight Forecast is a new project in a new repository whose first commit is da
 | | |
 |---|---|
 | Repository | https://github.com/Adwaitbytes/preflight-forecast |
-| Demo video | **TODO: Forecast demo video link** |
+| Demo video | https://youtu.be/Ro2p8ssaakQ |
 | Testnet netuid | **726** |
 | Pitch and GTM | https://github.com/Adwaitbytes/preflight-forecast/blob/main/docs/PITCH.md |
 | Mechanism spec | https://github.com/Adwaitbytes/preflight-forecast/blob/main/docs/MECHANISM.md |
 | Backtest report | https://github.com/Adwaitbytes/preflight-forecast/blob/main/backtest/REPORT.md |
 | Pre-existing project (disclosed) | https://preflight-lemon.vercel.app |
 | Preflight product video (pre-existing project) | https://drive.google.com/file/d/1h2e8JKmDZNxMYGIeYhRd8QaqjNFUZslB/view?usp=sharing |
-
-**TODO before submitting:** add the final video link.
 
 ## Tech stack
 
